@@ -10,7 +10,7 @@ plugins {
 }
 
 android {
-    namespace 'moe.shizuku.manager'
+    namespace = 'moe.shizuku.manager'
     defaultConfig {
         applicationId "moe.shizuku.privileged.api"
         versionCode rootProject.ext.versionCode
@@ -22,22 +22,22 @@ android {
         }
     }
     buildFeatures {
-        buildConfig true
-        viewBinding true
-        prefab true
+        buildConfig = true
+        viewBinding = true
+        prefab = true
     }
     signingConfigs {
         sign
     }
     buildTypes {
         debug {
-            signingConfig signingConfigs.sign
+            signingConfig = signingConfigs.sign
         }
         release {
-            signingConfig signingConfigs.sign
-            minifyEnabled true
-            shrinkResources true
-            vcsInfo.include false
+            signingConfig = signingConfigs.sign
+            minifyEnabled = true
+            shrinkResources = true
+            vcsInfo.include = false
             proguardFiles 'proguard-rules.pro'
         }
     }
@@ -52,17 +52,17 @@ android {
     }
     packagingOptions {
         jniLibs {
-            useLegacyPackaging true
+            useLegacyPackaging = true
         }
         resources {
             excludes += ['**']
         }
     }
     dependenciesInfo {
-        includeInApk false
+        includeInApk = false
     }
     lint {
-        checkReleaseBuilds false
+        checkReleaseBuilds = false
     }
 }
 

@@ -20,7 +20,7 @@ dependencyResolutionManagement {
         mavenLocal()
         mavenCentral()
         maven {
-            url("https://jitpack.io")
+            url = uri("https://jitpack.io")
             content {
                 includeGroup("com.github.topjohnwu.libsu")
             }
@@ -46,19 +46,6 @@ include ':common'
 
 def root = "api"
 
-def propFile = file('local.properties')
-def props = new Properties()
-
-if (propFile.canRead()) {
-    props.load(new FileInputStream(propFile))
-
-    if (props != null) {
-        if (props["api.useLocal"].equals("true")) {
-            root = props["api.dir"]
-        }
-    }
-}
-
 include ':aidl'
 project(':aidl').projectDir = file("$root${File.separator}aidl")
 
@@ -77,5 +64,5 @@ project(':provider').projectDir = file("$root${File.separator}provider")
 include ':server-shared'
 project(':server-shared').projectDir = file("$root${File.separator}server-shared")
 
-include ':hidden-api-stub'
-project(':hidden-api-stub').projectDir = file("$root${File.separator}hidden-api-stub")
+include ':demo-hidden-api-stub'
+project(':demo-hidden-api-stub').projectDir = file("$root${File.separator}demo-hidden-api-stub")
