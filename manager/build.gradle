@@ -1,3 +1,5 @@
+import java.nio.file.StandardCopyOption
+import java.nio.file.Files
 import java.nio.file.Paths
 import com.android.build.gradle.internal.tasks.CompileArtProfileTask
 
@@ -31,10 +33,10 @@ android {
     }
     buildTypes {
         debug {
-            signingConfig = signingConfigs.sign
+            signingConfig = signingConfigs.debug
         }
         release {
-            signingConfig = signingConfigs.sign
+            signingConfig = signingConfigs.debug
             minifyEnabled = true
             shrinkResources = true
             vcsInfo.include = false
@@ -87,20 +89,38 @@ materialThemeBuilder {
     generateTextColors = true
 }
 
-def collapseReleaseResourceNames = task('collapseReleaseResourceNames').doLast {
-    def aapt2 = Paths.get(project.android.sdkDirectory.path, 'build-tools', project.android.buildToolsVersion, 'aapt2')
-    def zip = Paths.get(project.buildDir.path, 'intermediates',
-            'optimized_processed_res', 'release', 'optimizeReleaseResources', 'resources-release-optimize.ap_')
-    def optimized = new File("${zip}.opt")
-    def cmd = exec {
-        commandLine aapt2, 'optimize', '--collapse-resource-names',
-                '--resources-config-path', 'aapt2-resources.cfg',
-                '-o', optimized, zip
-        ignoreExitValue false
-    }
-    if (cmd.exitValue == 0) {
-        delete(zip)
-        optimized.renameTo("$zip")
+def aapt2 = Paths.get(
+        android.sdkDirectory.path,
+        'build-tools',
+        android.buildToolsVersion,
+        'aapt2'
+)
+
+def zip = layout.buildDirectory.file(
+        'intermediates/optimized_processed_res/release/optimizeReleaseResources/resources-release-optimize.ap_'
+).get().asFile.toPath()
+
+def optimized = zip.resolveSibling("${zip.fileName}.opt")
+
+def collapseReleaseResourceNames = tasks.register(
+        'collapseReleaseResourceNames',
+        Exec
+) {
+    commandLine aapt2.toString(),
+            'optimize',
+            '--collapse-resource-names',
+            '--resources-config-path', 'aapt2-resources.cfg',
+            '-o', optimized.toString(),
+            zip.toString()
+
+    ignoreExitValue = false
+
+    doLast {
+        Files.move(
+                optimized,
+                zip,
+                StandardCopyOption.REPLACE_EXISTING
+        )
     }
 }
 

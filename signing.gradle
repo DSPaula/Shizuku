@@ -1,20 +1,41 @@
-def keystoreFile = System.getenv('KEYSTORE_FILE')
-def keystorePassword = System.getenv('KEYSTORE_PASSWORD')
-def keyAlias = System.getenv('KEYSTORE_ALIAS')
-def keyPassword = System.getenv('KEYSTORE_ALIAS_PASSWORD')
+def releaseSigningRequested =
+        providers.gradleProperty('shizuku.releaseSigning')
+                .getOrElse('false')
+                .toBoolean()
 
-def hasReleaseSigning = [
-    keystoreFile,
-    keystorePassword,
-    keyAlias,
-    keyPassword
-].every { it != null && !it.isEmpty() }
+if (releaseSigningRequested) {
+    def keystoreFile = providers.gradleProperty('shizuku.keystoreFile')
+            .orElse(providers.environmentVariable('KEYSTORE_FILE'))
+            .getOrNull()
+    def keystorePassword = providers.gradleProperty('shizuku.keystorePassword')
+            .orElse(providers.environmentVariable('KEYSTORE_PASSWORD'))
+            .getOrNull()
+    def keyAlias = providers.gradleProperty('shizuku.keyAlias')
+            .orElse(providers.environmentVariable('KEYSTORE_ALIAS'))
+            .getOrNull()
+    def keyPassword = providers.gradleProperty('shizuku.keyPassword')
+            .orElse(providers.environmentVariable('KEYSTORE_ALIAS_PASSWORD'))
+            .getOrNull()
 
-if (hasReleaseSigning) {
+    def credentials = [
+        keystoreFile,
+        keystorePassword,
+        keyAlias,
+        keyPassword
+    ]
+
+    if (!credentials.every { it != null && !it.isEmpty() }) {
+        throw new GradleException(
+                'Release signing requested, but PKCS12 credentials are incomplete.'
+        )
+    }
+
     def releaseKeystore = rootProject.file(keystoreFile)
 
     if (!releaseKeystore.isFile()) {
-        throw new GradleException("Release keystore not found: ${releaseKeystore}")
+        throw new GradleException(
+                "Release keystore not found: ${releaseKeystore}"
+        )
     }
 
     android.signingConfigs.sign.storeFile = releaseKeystore
@@ -22,9 +43,7 @@ if (hasReleaseSigning) {
     android.signingConfigs.sign.storePassword = keystorePassword
     android.signingConfigs.sign.keyAlias = keyAlias
     android.signingConfigs.sign.keyPassword = keyPassword
+    android.buildTypes.release.signingConfig = android.signingConfigs.sign
 } else {
-    android.signingConfigs.sign.storeFile = android.signingConfigs.debug.storeFile
-    android.signingConfigs.sign.storePassword = android.signingConfigs.debug.storePassword
-    android.signingConfigs.sign.keyAlias = android.signingConfigs.debug.keyAlias
-    android.signingConfigs.sign.keyPassword = android.signingConfigs.debug.keyPassword
+    android.buildTypes.release.signingConfig = android.signingConfigs.debug
 }

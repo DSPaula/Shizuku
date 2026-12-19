@@ -63,7 +63,11 @@ jobs:
           echo 'android.native.buildOutput=verbose' >> gradle.properties
           echo 'org.gradle.caching=true' >> gradle.properties
           echo 'org.gradle.parallel=true' >> gradle.properties
-          ./gradlew :manager:assemble --console=plain
+          if [ "$GITHUB_REF" = "refs/heads/master" ]; then
+            ./gradlew :manager:assemble -Pshizuku.releaseSigning=true --console=plain
+          else
+            ./gradlew :manager:assemble --console=plain
+          fi
 
       - name: Upload signed release APK
         if: success() && github.ref == 'refs/heads/master'
