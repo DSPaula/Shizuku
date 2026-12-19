@@ -1,14 +1,27 @@
-def ksFile = rootProject.file('signing.properties')
-def props = new Properties()
-if (ksFile.canRead()) {
-    props.load(new FileInputStream(ksFile))
+def keystoreFile = System.getenv('KEYSTORE_FILE')
+def keystorePassword = System.getenv('KEYSTORE_PASSWORD')
+def keyAlias = System.getenv('KEYSTORE_ALIAS')
+def keyPassword = System.getenv('KEYSTORE_ALIAS_PASSWORD')
 
-    if (props != null) {
-        android.signingConfigs.sign.storeFile file(props['KEYSTORE_FILE'])
-        android.signingConfigs.sign.storePassword props['KEYSTORE_PASSWORD']
-        android.signingConfigs.sign.keyAlias props['KEYSTORE_ALIAS']
-        android.signingConfigs.sign.keyPassword props['KEYSTORE_ALIAS_PASSWORD']
+def hasReleaseSigning = [
+    keystoreFile,
+    keystorePassword,
+    keyAlias,
+    keyPassword
+].every { it != null && !it.isEmpty() }
+
+if (hasReleaseSigning) {
+    def releaseKeystore = rootProject.file(keystoreFile)
+
+    if (!releaseKeystore.isFile()) {
+        throw new GradleException("Release keystore not found: ${releaseKeystore}")
     }
+
+    android.signingConfigs.sign.storeFile = releaseKeystore
+    android.signingConfigs.sign.storeType = 'PKCS12'
+    android.signingConfigs.sign.storePassword = keystorePassword
+    android.signingConfigs.sign.keyAlias = keyAlias
+    android.signingConfigs.sign.keyPassword = keyPassword
 } else {
     android.signingConfigs.sign.storeFile = android.signingConfigs.debug.storeFile
     android.signingConfigs.sign.storePassword = android.signingConfigs.debug.storePassword
