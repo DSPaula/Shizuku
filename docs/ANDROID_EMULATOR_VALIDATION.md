@@ -63,4 +63,22 @@ Estas comprobaciones deberán realizarse antes de considerar completa la validac
 
 **Resultado: SUCCESS — inicio del servidor verificado en Android Emulator.**
 
-La validación funcional integral de Shizuku permanece pendiente de las pruebas de comunicación con clientes y ejecución de operaciones privilegiadas.
+La validación funcional se completó satisfactoriamente con SD Maid SE. Los resultados y el alcance de las pruebas adicionales se detallan a continuación.
+
+## Validación funcional con SD Maid SE
+
+**Resultado: SUCCESS.**
+
+Se realizaron las siguientes comprobaciones en el mismo entorno Android 14 (API 34):
+
+- SD Maid SE detectó y se conectó correctamente con Shizuku.
+- Shizuku concedió la autorización solicitada por SD Maid SE.
+- SD Maid SE ejecutó correctamente operaciones que requieren los permisos proporcionados por Shizuku.
+
+Esta prueba confirma el funcionamiento de la integración entre el servidor Shizuku y una aplicación cliente real, incluida la ejecución de operaciones privilegiadas.
+
+## Conclusión actualizada
+
+**Resultado: SUCCESS — validación funcional confirmada con SD Maid SE en Android Emulator (Android 14, API 34).**
+
+La validación cubre el inicio del servidor, la conexión y autorización de una aplicación cliente y la ejecución de operaciones privilegiadas. No constituye una validación de todos los dispositivos, versiones de Android o aplicaciones compatibles.
