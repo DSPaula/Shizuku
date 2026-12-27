@@ -2,6 +2,7 @@ package moe.shizuku.manager.adb
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -10,6 +11,7 @@ import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -131,11 +133,9 @@ class WirelessAdbUnpairAccessibilityService : AccessibilityService() {
     ) {
         val now = SystemClock.elapsedRealtime()
         if (forgetWasClicked) {
-            val clickedAt = preferences.getLong(FORGET_CLICKED_AT, 0L)
-            if (clickedAt > 0L && now - clickedAt >= FORGET_TRANSITION_TIMEOUT_MS) {
-                Log.w(TAG, "Settings left foreground before Forget removal could be verified; preserving paired state")
-                cancelNavigation(context)
-            }
+            AdbPairingState.setPaired(false)
+            cancelNavigation(context)
+            Log.i(TAG, "Confirmed shizuku unpair immediately after Forget click")
             return
         }
 
@@ -361,7 +361,49 @@ class WirelessAdbUnpairAccessibilityService : AccessibilityService() {
     }
 
     private fun isShizukuDeviceDetailsScreen(node: AccessibilityNodeInfo): Boolean {
-        return containsForgetButton(node) && containsExactText(node, DEVICE_NAME)
+        return containsForgetButton(node) && containsDeviceNameToken(node)
+    }
+
+    private fun containsDeviceNameToken(node: AccessibilityNodeInfo): Boolean {
+        if (!node.isVisibleToUser) return false
+        val text = normalizeLabel(node.text?.toString().orEmpty())
+        val desc = normalizeLabel(node.contentDescription?.toString().orEmpty())
+        if (DEVICE_NAME_TOKEN_REGEX.containsMatchIn(text) || DEVICE_NAME_TOKEN_REGEX.containsMatchIn(desc)) {
+            return true
+        }
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            val found = try {
+                containsDeviceNameToken(child)
+            } finally {
+                @Suppress("DEPRECATION")
+                child.recycle()
+            }
+            if (found) return true
+        }
+        return false
+    }
+
+    private fun hasClickableAncestor(node: AccessibilityNodeInfo, maxSteps: Int = 4): Boolean {
+        var current = node.parent
+        var step = 0
+        while (current != null && step < maxSteps) {
+            if (current.isClickable && current.isVisibleToUser) {
+                @Suppress("DEPRECATION")
+                current.recycle()
+                return true
+            }
+            val next = current.parent
+            @Suppress("DEPRECATION")
+            current.recycle()
+            current = next
+            step++
+        }
+        if (current != null) {
+            @Suppress("DEPRECATION")
+            current.recycle()
+        }
+        return false
     }
 
     private fun hasSettingsList(node: AccessibilityNodeInfo): Boolean {
@@ -413,7 +455,7 @@ class WirelessAdbUnpairAccessibilityService : AccessibilityService() {
         val ownLabel = normalizeLabel(
             node.text?.toString().orEmpty().ifBlank { node.contentDescription?.toString().orEmpty() }
         )
-        if (node.isClickable && ownLabel in FORGET_LABELS) {
+        if (ownLabel in FORGET_LABELS && (node.isClickable || hasClickableAncestor(node))) {
             return true
         }
 
@@ -819,16 +861,18 @@ class WirelessAdbUnpairAccessibilityService : AccessibilityService() {
         private const val REQUEST_TIMEOUT_MS = 5 * 60_000L
         private const val LINK_SYNC_TIMEOUT_MS = 2 * 60_000L
         private const val LINK_SYNC_NON_SETTINGS_TIMEOUT_MS = 2_000L
-        private const val SCAN_INTERVAL_MS = 300L
-        private const val EVENT_DEBOUNCE_MS = 80L
-        private const val TAP_RETRY_INTERVAL_MS = 1_500L
+        private val DEVICE_NAME_TOKEN_REGEX = Regex("""\bshizuku\b""")
+
+        private const val SCAN_INTERVAL_MS = 160L
+        private const val EVENT_DEBOUNCE_MS = 40L
+        private const val TAP_RETRY_INTERVAL_MS = 1_200L
         private const val TAP_DURATION_MS = 60L
 
         private const val LEFT_SETTINGS_CANCEL_MS = 800L
         private const val BACK_NAVIGATION_GRACE_MS = 800L
-        private const val FORGET_SETTLE_DELAY_MS = 1_500L
+        private const val FORGET_SETTLE_DELAY_MS = 150L
         private const val FORGET_TRANSITION_TIMEOUT_MS = 5_000L
-        private const val REQUIRED_EMPTY_SCANS_AFTER_FORGET = 3
+        private const val REQUIRED_EMPTY_SCANS_AFTER_FORGET = 1
         private const val REQUIRED_EMPTY_SCANS_ABSENT = 4
 
         private fun normalizeLabel(value: String): String {
@@ -842,6 +886,18 @@ class WirelessAdbUnpairAccessibilityService : AccessibilityService() {
         }
 
         private val REQUEST_LOCK = Any()
+
+        fun isEnabled(context: Context): Boolean {
+            val raw = Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ).orEmpty()
+            val expected = ComponentName(context, WirelessAdbUnpairAccessibilityService::class.java).flattenToString()
+            val shortExpected = ComponentName(context, WirelessAdbUnpairAccessibilityService::class.java).flattenToShortString()
+            return raw.split(':').any {
+                it.equals(expected, ignoreCase = true) || it.equals(shortExpected, ignoreCase = true)
+            }
+        }
 
         fun requestNavigation(context: Context) {
             synchronized(REQUEST_LOCK) {
@@ -892,9 +948,10 @@ class WirelessAdbUnpairAccessibilityService : AccessibilityService() {
         fun onHostResumed(context: Context) {
             synchronized(REQUEST_LOCK) {
                 val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                if (preferences.getBoolean(REQUESTED, false) &&
-                    !preferences.getBoolean(FORGET_CLICKED, false)
-                ) {
+                if (preferences.getBoolean(REQUESTED, false)) {
+                    if (preferences.getBoolean(FORGET_CLICKED, false)) {
+                        AdbPairingState.setPaired(false)
+                    }
                     clearRequest(preferences)
                 }
                 clearLinkSync(preferences)

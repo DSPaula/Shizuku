@@ -18,6 +18,7 @@ dependencies {
     api project(':ext:autostart')
     api project(':ext:network')
     api project(':ext:updater')
+    api project(':ext:devhide')
     extAddDependency(project, extSuggestedImplementationConfig, extLibs.annotation)
     extAddDependency(project, extSuggestedImplementationConfig, extLibs.workRuntime)
 

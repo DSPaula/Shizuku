@@ -30,6 +30,10 @@ import dev.dspaula.ext.features.updater.ApkDownloaderAndVerifier;
 import dev.dspaula.ext.features.updater.GitHubReleaseClient;
 import dev.dspaula.ext.features.updater.SharedPreferencesUpdaterPreferences;
 import dev.dspaula.ext.features.updater.UpdaterPreferences;
+import dev.dspaula.ext.features.devhide.AndroidSystemSettingsAccessor;
+import dev.dspaula.ext.features.devhide.DevhideController;
+import dev.dspaula.ext.features.devhide.DevhidePreferences;
+import dev.dspaula.ext.features.devhide.SharedPreferencesDevhidePreferences;
 import dev.dspaula.ext.runtime.start.ShizukuStartOperation;
 import dev.dspaula.ext.runtime.start.adb.AdbTcpModeActivator;
 import dev.dspaula.ext.runtime.start.adb.PairingCodeProvider;
@@ -49,6 +53,8 @@ public final class ExtAppComposition {
     private final SharedPreferencesWatchdogPreferences watchdogPreferences;
     private final SharedPreferencesNetworkPreferences networkPreferences;
     private final SharedPreferencesUpdaterPreferences updaterPreferences;
+    private final SharedPreferencesDevhidePreferences devhidePreferences;
+    private final DevhideController devhideController;
     private final AutostartOperationProvider operationProvider;
     private final AutostartWorkerFactory workerFactory;
 
@@ -89,6 +95,18 @@ public final class ExtAppComposition {
                 Context.MODE_PRIVATE
         );
         updaterPreferences = new SharedPreferencesUpdaterPreferences(updaterPrefs);
+
+        SharedPreferences devhidePrefs = applicationContext.getSharedPreferences(
+                SharedPreferencesDevhidePreferences.PREFERENCES_NAME,
+                Context.MODE_PRIVATE
+        );
+        devhidePreferences = new SharedPreferencesDevhidePreferences(devhidePrefs);
+        devhideController = new DevhideController(
+                devhidePreferences,
+                new AndroidSystemSettingsAccessor(applicationContext),
+                diagnosticLog
+        );
+        devhideController.reconcileStaleSnapshot();
 
         operationProvider = new AutostartOperationProvider() {
             @Override
@@ -250,6 +268,14 @@ public final class ExtAppComposition {
 
     public UpdaterPreferences getUpdaterPreferences() {
         return updaterPreferences;
+    }
+
+    public DevhidePreferences getDevhidePreferences() {
+        return devhidePreferences;
+    }
+
+    public DevhideController getDevhideController() {
+        return devhideController;
     }
 
     public GitHubReleaseClient getGitHubReleaseClient() {

@@ -74,6 +74,8 @@ class DiagnosticsActivity : AppBarActivity() {
         val tcpEnabled = networkPrefs.isTcpModeEnabled()
         val tcpAuthPort = networkPrefs.getLastAuthenticatedTcpPort()
         val tcpSysPort = EnvironmentUtils.getAdbTcpPort()
+        val devhideHidden = composition.getDevhideController().isHidden()
+        val devhideTarget = composition.getDevhidePreferences().getHiddenForPackage()
         val batteryUnrestricted = getSystemService(PowerManager::class.java)
             ?.isIgnoringBatteryOptimizations(packageName) == true
 
@@ -109,6 +111,8 @@ class DiagnosticsActivity : AppBarActivity() {
             append('\n')
             append("TCP mode: ").append(if (tcpEnabled) "Enabled" else "Disabled")
             append(" (authPort=").append(tcpAuthPort).append(", sysPort=").append(tcpSysPort).append(')')
+            append('\n')
+            append("Dev-options pause: ").append(if (devhideHidden) "Paused (" + (devhideTarget ?: "") + ")" else "Normal")
             append('\n')
             append("Battery optimization: ").append(if (batteryUnrestricted) "Unrestricted" else "Optimized (restricted)")
             append('\n')

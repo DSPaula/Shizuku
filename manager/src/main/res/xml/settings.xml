@@ -34,7 +34,22 @@
 
     </PreferenceCategory>
 
-        <PreferenceCategory
+            <PreferenceCategory
+        android:key="privacy_protection"
+        android:title="@string/settings_privacy_category">
+
+        <Preference
+            android:key="open_devhide"
+            android:summary="@string/settings_devhide_summary"
+            android:title="@string/devhide_title" />
+
+        <Preference
+            android:key="stealth_mode"
+            android:title="@string/settings_stealth_mode" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
         android:key="updater"
         android:title="@string/settings_updater_category">
 

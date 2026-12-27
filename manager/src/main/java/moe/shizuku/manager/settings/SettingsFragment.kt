@@ -26,6 +26,7 @@ import dev.dspaula.ext.features.updater.ReleaseInfo
 import dev.dspaula.ext.features.updater.SharedPreferencesUpdaterPreferences
 import moe.shizuku.manager.BuildConfig
 import dev.dspaula.ext.app.ExtAppComposition
+import moe.shizuku.manager.utils.BatteryOptimizationHelper
 import moe.shizuku.manager.utils.EnvironmentUtils
 import java.util.concurrent.Executors
 import moe.shizuku.manager.R
@@ -33,6 +34,8 @@ import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.app.ThemeHelper
 import moe.shizuku.manager.app.ThemeHelper.KEY_BLACK_NIGHT_THEME
 import moe.shizuku.manager.app.ThemeHelper.KEY_USE_SYSTEM_COLOR
+import moe.shizuku.manager.devhide.DevhideActivity
+import moe.shizuku.manager.stealth.StealthLauncherController
 import moe.shizuku.manager.diagnostics.DiagnosticsActivity
 import moe.shizuku.manager.ktx.toHtml
 import moe.shizuku.manager.utils.CustomTabsHelper
@@ -61,6 +64,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private lateinit var updaterCheckNowPreference: Preference
     private lateinit var batteryOptimizationPreference: Preference
     private lateinit var openDiagnosticsPreference: Preference
+    private lateinit var openDevhidePreference: Preference
+    private lateinit var stealthModePreference: Preference
     private lateinit var startupPreference: PreferenceCategory
     private lateinit var translationPreference: Preference
     private lateinit var translationContributorsPreference: Preference
@@ -86,6 +91,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
         updaterCheckNowPreference = findPreference("updater_check_now")!!
         batteryOptimizationPreference = findPreference("battery_optimization")!!
         openDiagnosticsPreference = findPreference("open_diagnostics")!!
+        openDevhidePreference = findPreference("open_devhide")!!
+        stealthModePreference = findPreference("stealth_mode")!!
         startupPreference = findPreference("startup")!!
         translationPreference = findPreference("translation")!!
         translationContributorsPreference = findPreference("translation_contributors")!!
@@ -117,15 +124,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
         updateBatteryOptimizationSummary()
         batteryOptimizationPreference.setOnPreferenceClickListener {
-            val appDetailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                data = Uri.fromParts("package", context.packageName, null)
-            }
-            val batterySettingsIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-            runCatching {
-                startActivity(appDetailsIntent)
-            }.recoverCatching {
-                startActivity(batterySettingsIntent)
-            }
+            BatteryOptimizationHelper.openUnrestrictedSettings(context, preferDirectDialogWhenRestricted = true)
             true
         }
 
@@ -168,6 +167,17 @@ class SettingsFragment : PreferenceFragmentCompat() {
             true
         }
         updateUpdaterPreferencesSummary()
+
+        openDevhidePreference.setOnPreferenceClickListener {
+            startActivity(Intent(context, DevhideActivity::class.java))
+            true
+        }
+
+        updateStealthModeSummary()
+        stealthModePreference.setOnPreferenceClickListener {
+            showStealthModeDialog()
+            true
+        }
 
         openDiagnosticsPreference.setOnPreferenceClickListener {
             startActivity(Intent(context, DiagnosticsActivity::class.java))
@@ -248,6 +258,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         updateBatteryOptimizationSummary()
         updateTcpPreferencesSummary()
         updateUpdaterPreferencesSummary()
+        updateStealthModeSummary()
     }
 
     private fun updateTcpPreferencesSummary() {
@@ -621,6 +632,61 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 }
             }
         }
+    }
+
+
+    private fun updateStealthModeSummary() {
+        val context = context ?: return
+        val mode = StealthLauncherController.getCurrentMode(context)
+        stealthModePreference.summary = when (mode) {
+            StealthLauncherController.Mode.NORMAL -> getString(R.string.stealth_summary_normal)
+            StealthLauncherController.Mode.DISGUISED -> getString(R.string.stealth_summary_disguised)
+            StealthLauncherController.Mode.HIDDEN -> getString(R.string.stealth_summary_hidden)
+        }
+    }
+
+    private fun showStealthModeDialog() {
+        val context = context ?: return
+        val current = StealthLauncherController.getCurrentMode(context)
+        val modes = arrayOf(
+            StealthLauncherController.Mode.NORMAL,
+            StealthLauncherController.Mode.DISGUISED,
+            StealthLauncherController.Mode.HIDDEN
+        )
+        val labels = arrayOf(
+            getString(R.string.stealth_mode_normal),
+            getString(R.string.stealth_mode_disguised),
+            getString(R.string.stealth_mode_hidden)
+        )
+        var selectedIndex = modes.indexOf(current).coerceAtLeast(0)
+
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.stealth_dialog_title)
+            .setSingleChoiceItems(labels, selectedIndex) { _, which ->
+                selectedIndex = which
+            }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val targetMode = modes[selectedIndex]
+                if (targetMode == current) return@setPositiveButton
+                if (targetMode == StealthLauncherController.Mode.HIDDEN) {
+                    MaterialAlertDialogBuilder(context)
+                        .setTitle(R.string.stealth_hidden_confirm_title)
+                        .setMessage(R.string.stealth_hidden_confirm_message)
+                        .setPositiveButton(android.R.string.ok) { _, _ ->
+                            StealthLauncherController.applyMode(context, targetMode)
+                            updateStealthModeSummary()
+                            Toast.makeText(context, R.string.stealth_applied_toast, Toast.LENGTH_LONG).show()
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                } else {
+                    StealthLauncherController.applyMode(context, targetMode)
+                    updateStealthModeSummary()
+                    Toast.makeText(context, R.string.stealth_applied_toast, Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun setupLocalePreference() {
