@@ -2,7 +2,9 @@ package moe.shizuku.manager.home
 
 import android.content.Intent
 import android.content.SharedPreferences
+import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.CancellationSignal
 import android.os.Process
 import android.text.method.LinkMovementMethod
@@ -58,7 +60,9 @@ abstract class HomeActivity : AppBarActivity() {
 
     private val homeModel by viewModels { HomeViewModel() }
     private val appsModel by appsViewModel()
-    private val adapter by unsafeLazy { HomeAdapter(homeModel, appsModel) }
+    private val adapter by unsafeLazy {
+        HomeAdapter(homeModel, appsModel) { isBatteryOptimizationRestricted() }
+    }
     private val pairingPreferences by lazy { ShizukuSettings.getPreferences() }
     private val pairingPreferenceListener =
         SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -122,6 +126,12 @@ abstract class HomeActivity : AppBarActivity() {
         }
 
         invalidateOptionsMenu()
+    }
+
+    private fun isBatteryOptimizationRestricted(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
+        val pm = getSystemService(PowerManager::class.java) ?: return false
+        return !pm.isIgnoringBatteryOptimizations(packageName)
     }
 
     private fun checkServerStatus() {

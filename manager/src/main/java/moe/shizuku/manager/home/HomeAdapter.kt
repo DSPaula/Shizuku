@@ -10,7 +10,11 @@ import rikka.recyclerview.IndexCreatorPool
 import rikka.lifecycle.Status
 import rikka.shizuku.Shizuku
 
-class HomeAdapter(private val homeModel: HomeViewModel, private val appsModel: AppsViewModel) :
+class HomeAdapter(
+    private val homeModel: HomeViewModel,
+    private val appsModel: AppsViewModel,
+    private val isBatteryOptimizationRestricted: () -> Boolean = { false }
+) :
     IdBasedRecyclerViewAdapter(ArrayList()) {
 
     init {
@@ -28,6 +32,7 @@ class HomeAdapter(private val homeModel: HomeViewModel, private val appsModel: A
         private const val ID_START_ADB = 5L
         private const val ID_LEARN_MORE = 6L
         private const val ID_ADB_PERMISSION_LIMITED = 7L
+        private const val ID_BATTERY_OPTIMIZATION = 8L
     }
 
     override fun onCreateCreatorPool(): IndexCreatorPool {
@@ -50,6 +55,10 @@ class HomeAdapter(private val homeModel: HomeViewModel, private val appsModel: A
         val isPrimaryUser = UserHandleCompat.myUserId() == 0
 
         addItem(ServerStatusViewHolder.CREATOR, status, ID_STATUS)
+
+        if (isBatteryOptimizationRestricted()) {
+            addItem(BatteryOptimizationViewHolder.CREATOR, null, ID_BATTERY_OPTIMIZATION)
+        }
 
         if (adbPermission) {
             addItem(ManageAppsViewHolder.CREATOR, status to grantedCount, ID_APPS)

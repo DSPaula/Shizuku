@@ -205,4 +205,12 @@
     <string name="quick_tile_starting_toast">Ya hay un inicio de Shizuku en curso…</string>
     <string name="quick_tile_start_failed">No se pudo iniciar Shizuku: %1$s</string>
     <string name="quick_tile_start_failed_generic">No se pudo iniciar Shizuku. Abre la app para ver detalles.</string>
+    <string name="apps_search_hint">Buscar app o paquete…</string>
+    <string name="apps_filter">Filtrar</string>
+    <string name="apps_filter_all">Todas</string>
+    <string name="apps_filter_granted">Solo autorizadas</string>
+    <string name="apps_filter_denied">No autorizadas</string>
+    <string name="home_battery_optimization_title">Optimización de batería activa</string>
+    <string name="home_battery_optimization_description">El sistema o fabricante puede cerrar Shizuku, el Autostart o el Watchdog en segundo plano. Cambia el uso de batería a Sin restricciones para mayor estabilidad.</string>
+    <string name="home_battery_optimization_button">Ajustar batería</string>
 </resources>

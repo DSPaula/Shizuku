@@ -240,4 +240,12 @@ With %1$s, in any terminal app, you can connect to and interact with the shell r
     <string name="quick_tile_starting_toast">Shizuku start already in progress…</string>
     <string name="quick_tile_start_failed">Could not start Shizuku: %1$s</string>
     <string name="quick_tile_start_failed_generic">Could not start Shizuku. Open the app to check details.</string>
+    <string name="apps_search_hint">Search apps or package…</string>
+    <string name="apps_filter">Filter</string>
+    <string name="apps_filter_all">All apps</string>
+    <string name="apps_filter_granted">Authorized only</string>
+    <string name="apps_filter_denied">Not authorized</string>
+    <string name="home_battery_optimization_title">Battery optimization is active</string>
+    <string name="home_battery_optimization_description">Android or the device manufacturer may kill Shizuku, Autostart, or Watchdog in the background. Set battery usage to Unrestricted for better reliability.</string>
+    <string name="home_battery_optimization_button">Adjust battery settings</string>
 </resources>
