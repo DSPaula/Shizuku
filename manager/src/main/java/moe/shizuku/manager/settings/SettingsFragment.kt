@@ -20,7 +20,11 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.preference.*
 import androidx.recyclerview.widget.RecyclerView
+import androidx.core.content.FileProvider
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import dev.dspaula.ext.features.updater.ReleaseInfo
+import dev.dspaula.ext.features.updater.SharedPreferencesUpdaterPreferences
+import moe.shizuku.manager.BuildConfig
 import dev.dspaula.ext.app.ExtAppComposition
 import moe.shizuku.manager.utils.EnvironmentUtils
 import java.util.concurrent.Executors
@@ -52,6 +56,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private lateinit var watchdogPreference: TwoStatePreference
     private lateinit var tcpModePreference: TwoStatePreference
     private lateinit var activateTcpPortPreference: Preference
+    private lateinit var updaterRepoPreference: Preference
+    private lateinit var updaterPrereleasesPreference: TwoStatePreference
+    private lateinit var updaterCheckNowPreference: Preference
     private lateinit var batteryOptimizationPreference: Preference
     private lateinit var openDiagnosticsPreference: Preference
     private lateinit var startupPreference: PreferenceCategory
@@ -74,6 +81,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
         watchdogPreference = findPreference("watchdog_enabled")!!
         tcpModePreference = findPreference("tcp_mode_enabled")!!
         activateTcpPortPreference = findPreference("activate_tcp_port")!!
+        updaterRepoPreference = findPreference("updater_repo")!!
+        updaterPrereleasesPreference = findPreference("updater_prereleases")!!
+        updaterCheckNowPreference = findPreference("updater_check_now")!!
         batteryOptimizationPreference = findPreference("battery_optimization")!!
         openDiagnosticsPreference = findPreference("open_diagnostics")!!
         startupPreference = findPreference("startup")!!
@@ -139,6 +149,25 @@ class SettingsFragment : PreferenceFragmentCompat() {
             showActivateTcpDialog()
             true
         }
+
+        val updaterPreferences = composition.getUpdaterPreferences()
+        updaterPrereleasesPreference.isChecked = updaterPreferences.isIncludePrereleases()
+        updaterPrereleasesPreference.onPreferenceChangeListener =
+            Preference.OnPreferenceChangeListener { _: Preference?, newValue: Any ->
+                if (newValue is Boolean) {
+                    updaterPreferences.setIncludePrereleases(newValue)
+                    true
+                } else false
+            }
+        updaterRepoPreference.setOnPreferenceClickListener {
+            showUpdaterRepoDialog()
+            true
+        }
+        updaterCheckNowPreference.setOnPreferenceClickListener {
+            checkForUpdates()
+            true
+        }
+        updateUpdaterPreferencesSummary()
 
         openDiagnosticsPreference.setOnPreferenceClickListener {
             startActivity(Intent(context, DiagnosticsActivity::class.java))
@@ -218,6 +247,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         super.onResume()
         updateBatteryOptimizationSummary()
         updateTcpPreferencesSummary()
+        updateUpdaterPreferencesSummary()
     }
 
     private fun updateTcpPreferencesSummary() {
@@ -377,6 +407,220 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
 
         return recyclerView
+    }
+
+    private fun updateUpdaterPreferencesSummary() {
+        val context = context ?: return
+        val prefs = ExtAppComposition.getInstance(context).getUpdaterPreferences()
+        val slug = prefs.getRepositorySlug()
+        updaterRepoPreference.summary = if (slug.isEmpty()) {
+            getString(R.string.settings_updater_repo_unset)
+        } else {
+            slug
+        }
+        val lastTag = prefs.getLastAvailableTag()
+        updaterCheckNowPreference.summary = if (lastTag.isNotEmpty()) {
+            getString(R.string.settings_updater_check_summary_last, BuildConfig.VERSION_NAME, lastTag)
+        } else {
+            getString(R.string.settings_updater_check_summary_current, BuildConfig.VERSION_NAME)
+        }
+    }
+
+    private fun showUpdaterRepoDialog() {
+        val context = context ?: return
+        val prefs = ExtAppComposition.getInstance(context).getUpdaterPreferences()
+        val input = EditText(context).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            hint = getString(R.string.updater_repo_hint)
+            setText(prefs.getRepositorySlug())
+            setSelection(text.length)
+        }
+        val horizontalPadding = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, 24f, resources.displayMetrics
+        ).toInt()
+        val container = FrameLayout(context).apply {
+            setPadding(horizontalPadding, 8, horizontalPadding, 0)
+            addView(input)
+        }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.settings_updater_repo)
+            .setMessage(R.string.updater_repo_dialog_message)
+            .setView(container)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val raw = input.text.toString().trim()
+                if (raw.isNotEmpty() && !SharedPreferencesUpdaterPreferences.isValidRepositorySlug(raw)) {
+                    Toast.makeText(context, R.string.updater_repo_invalid, Toast.LENGTH_SHORT).show()
+                } else {
+                    prefs.setRepositorySlug(raw)
+                    updateUpdaterPreferencesSummary()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun checkForUpdates() {
+        val context = context ?: return
+        val composition = ExtAppComposition.getInstance(context)
+        val prefs = composition.getUpdaterPreferences()
+        val slug = prefs.getRepositorySlug()
+        if (!SharedPreferencesUpdaterPreferences.isValidRepositorySlug(slug)) {
+            showUpdaterRepoDialog()
+            return
+        }
+
+        val signal = CancellationSignal()
+        val progressDialog = MaterialAlertDialogBuilder(context)
+            .setMessage(getString(R.string.updater_checking_progress, slug))
+            .setNegativeButton(android.R.string.cancel) { _, _ -> signal.cancel() }
+            .setOnCancelListener { signal.cancel() }
+            .show()
+
+        val executor = Executors.newSingleThreadExecutor()
+        executor.execute {
+            val result = composition.getGitHubReleaseClient().checkLatest(
+                slug,
+                BuildConfig.VERSION_NAME,
+                prefs.isIncludePrereleases(),
+                signal
+            )
+            executor.shutdown()
+            activity?.runOnUiThread {
+                if (!isAdded) return@runOnUiThread
+                if (progressDialog.isShowing) progressDialog.dismiss()
+                if (result.isCancelled) return@runOnUiThread
+
+                prefs.setLastCheckedAtMillis(System.currentTimeMillis())
+                val release = result.release
+                if (result.isSuccess && release != null) {
+                    prefs.setLastAvailableTag(release.tagName)
+                    updateUpdaterPreferencesSummary()
+                    if (result.isUpdateAvailable) {
+                        showUpdateAvailableDialog(release)
+                    } else {
+                        Toast.makeText(
+                            context,
+                            getString(R.string.updater_up_to_date, BuildConfig.VERSION_NAME),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                } else {
+                    MaterialAlertDialogBuilder(context)
+                        .setTitle(R.string.settings_updater_check_now)
+                        .setMessage(
+                            getString(
+                                R.string.updater_check_failed,
+                                result.errorCode ?: "ERROR",
+                                result.errorMessage ?: ""
+                            )
+                        )
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun showUpdateAvailableDialog(release: ReleaseInfo) {
+        val context = context ?: return
+        val sizeMb = if (release.apkSizeBytes > 0) {
+            String.format(Locale.ROOT, "%.1f MB", release.apkSizeBytes / (1024.0 * 1024.0))
+        } else {
+            "?"
+        }
+        val notes = release.body.ifBlank { getString(R.string.updater_no_changelog) }
+        val message = getString(
+            R.string.updater_available_message,
+            release.tagName,
+            release.apkName,
+            sizeMb,
+            notes
+        )
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.updater_available_title)
+            .setMessage(message)
+            .setPositiveButton(R.string.updater_download_install) { _, _ ->
+                downloadAndInstallUpdate(release)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun downloadAndInstallUpdate(release: ReleaseInfo) {
+        val context = context ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !context.packageManager.canRequestPackageInstalls()
+        ) {
+            MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.updater_install_permission_title)
+                .setMessage(R.string.updater_install_permission_message)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                        data = Uri.fromParts("package", context.packageName, null)
+                    }
+                    startActivity(intent)
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            return
+        }
+
+        val composition = ExtAppComposition.getInstance(context)
+        val signal = CancellationSignal()
+        val progressDialog = MaterialAlertDialogBuilder(context)
+            .setMessage(getString(R.string.updater_downloading_progress, 0))
+            .setNegativeButton(android.R.string.cancel) { _, _ -> signal.cancel() }
+            .setOnCancelListener { signal.cancel() }
+            .show()
+
+        val executor = Executors.newSingleThreadExecutor()
+        executor.execute {
+            val result = composition.getApkDownloaderAndVerifier().downloadAndVerify(
+                release,
+                signal
+            ) { downloaded, total ->
+                if (total > 0) {
+                    val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                    activity?.runOnUiThread {
+                        if (isAdded && progressDialog.isShowing) {
+                            progressDialog.setMessage(getString(R.string.updater_downloading_progress, pct))
+                        }
+                    }
+                }
+            }
+            executor.shutdown()
+            activity?.runOnUiThread {
+                if (!isAdded) return@runOnUiThread
+                if (progressDialog.isShowing) progressDialog.dismiss()
+                if (result.isCancelled) return@runOnUiThread
+
+                val file = result.apkFile
+                if (result.isSuccess && file != null) {
+                    val uri = FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        file
+                    )
+                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(installIntent)
+                } else {
+                    MaterialAlertDialogBuilder(context)
+                        .setTitle(R.string.settings_updater_check_now)
+                        .setMessage(
+                            getString(
+                                R.string.updater_download_failed,
+                                result.errorCode ?: "ERROR",
+                                result.errorMessage ?: ""
+                            )
+                        )
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }
+            }
+        }
     }
 
     private fun setupLocalePreference() {

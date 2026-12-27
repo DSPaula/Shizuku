@@ -248,4 +248,26 @@ With %1$s, in any terminal app, you can connect to and interact with the shell r
     <string name="home_battery_optimization_title">Battery optimization is active</string>
     <string name="home_battery_optimization_description">Android or the manufacturer is restricting Shizuku in the background (which may stop Shizuku, Autostart, or Watchdog). Open Shizuku settings → App battery usage (or Battery) → select Unrestricted.</string>
     <string name="home_battery_optimization_button">Open Shizuku app settings</string>
+    <string name="settings_updater_category">Updates (GitHub Releases)</string>
+    <string name="settings_updater_repo">GitHub repository</string>
+    <string name="settings_updater_repo_unset">Not configured — tap to set owner/repo</string>
+    <string name="settings_updater_prereleases">Include pre-releases</string>
+    <string name="settings_updater_prereleases_summary">Also check pre-release tags when looking for updates</string>
+    <string name="settings_updater_check_now">Check for updates</string>
+    <string name="settings_updater_check_summary_current">Installed: %1$s</string>
+    <string name="settings_updater_check_summary_last">Installed: %1$s | Latest seen: %2$s</string>
+    <string name="updater_repo_hint">owner/Shizuku_Molules</string>
+    <string name="updater_repo_dialog_message">Enter the GitHub repository in owner/repo format to check official releases:</string>
+    <string name="updater_repo_invalid">Invalid format. Use owner/repo.</string>
+    <string name="updater_checking_progress">Checking GitHub Releases for %1$s…</string>
+    <string name="updater_up_to_date">You are already on the latest version (%1$s).</string>
+    <string name="updater_check_failed">Update check failed (%1$s): %2$s</string>
+    <string name="updater_available_title">Update available</string>
+    <string name="updater_available_message">Version: %1$s\nAPK: %2$s (%3$s)\n\n%4$s</string>
+    <string name="updater_no_changelog">No release notes provided.</string>
+    <string name="updater_download_install">Download &amp; install</string>
+    <string name="updater_downloading_progress">Downloading &amp; verifying APK (%1$d%%)…</string>
+    <string name="updater_download_failed">Download/verification failed (%1$s): %2$s</string>
+    <string name="updater_install_permission_title">Allow app installs</string>
+    <string name="updater_install_permission_message">Enable "Allow from this source" for Shizuku so Android can open the update installer.</string>
 </resources>

@@ -34,6 +34,26 @@
 
     </PreferenceCategory>
 
+        <PreferenceCategory
+        android:key="updater"
+        android:title="@string/settings_updater_category">
+
+        <Preference
+            android:key="updater_repo"
+            android:title="@string/settings_updater_repo" />
+
+        <rikka.material.preference.MaterialSwitchPreference
+            android:key="updater_prereleases"
+            android:persistent="false"
+            android:summary="@string/settings_updater_prereleases_summary"
+            android:title="@string/settings_updater_prereleases" />
+
+        <Preference
+            android:key="updater_check_now"
+            android:title="@string/settings_updater_check_now" />
+
+    </PreferenceCategory>
+
     <PreferenceCategory
         android:key="diagnostics"
         android:title="@string/settings_diagnostics_category">

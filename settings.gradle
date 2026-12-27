@@ -52,6 +52,8 @@ include ':ext:network'
 project(':ext:network').projectDir = file('ext/features/network')
 include ':ext:autostart'
 project(':ext:autostart').projectDir = file('ext/features/autostart')
+include ':ext:updater'
+project(':ext:updater').projectDir = file('ext/features/updater')
 include ':ext:app'
 
 def root = "api"

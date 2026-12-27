@@ -26,6 +26,10 @@ import dev.dspaula.ext.runtime.shizuku.ShizukuClient;
 import dev.dspaula.ext.runtime.shizuku.ShizukuState;
 import dev.dspaula.ext.features.network.NetworkPreferences;
 import dev.dspaula.ext.features.network.SharedPreferencesNetworkPreferences;
+import dev.dspaula.ext.features.updater.ApkDownloaderAndVerifier;
+import dev.dspaula.ext.features.updater.GitHubReleaseClient;
+import dev.dspaula.ext.features.updater.SharedPreferencesUpdaterPreferences;
+import dev.dspaula.ext.features.updater.UpdaterPreferences;
 import dev.dspaula.ext.runtime.start.ShizukuStartOperation;
 import dev.dspaula.ext.runtime.start.adb.AdbTcpModeActivator;
 import dev.dspaula.ext.runtime.start.adb.PairingCodeProvider;
@@ -44,6 +48,7 @@ public final class ExtAppComposition {
     private final SharedPreferencesAutostartPreferences autostartPreferences;
     private final SharedPreferencesWatchdogPreferences watchdogPreferences;
     private final SharedPreferencesNetworkPreferences networkPreferences;
+    private final SharedPreferencesUpdaterPreferences updaterPreferences;
     private final AutostartOperationProvider operationProvider;
     private final AutostartWorkerFactory workerFactory;
 
@@ -78,6 +83,12 @@ public final class ExtAppComposition {
                 Context.MODE_PRIVATE
         );
         networkPreferences = new SharedPreferencesNetworkPreferences(networkPrefs);
+
+        SharedPreferences updaterPrefs = applicationContext.getSharedPreferences(
+                SharedPreferencesUpdaterPreferences.PREFERENCES_NAME,
+                Context.MODE_PRIVATE
+        );
+        updaterPreferences = new SharedPreferencesUpdaterPreferences(updaterPrefs);
 
         operationProvider = new AutostartOperationProvider() {
             @Override
@@ -235,6 +246,18 @@ public final class ExtAppComposition {
 
     public NetworkPreferences getNetworkPreferences() {
         return networkPreferences;
+    }
+
+    public UpdaterPreferences getUpdaterPreferences() {
+        return updaterPreferences;
+    }
+
+    public GitHubReleaseClient getGitHubReleaseClient() {
+        return new GitHubReleaseClient(diagnosticLog);
+    }
+
+    public ApkDownloaderAndVerifier getApkDownloaderAndVerifier() {
+        return new ApkDownloaderAndVerifier(applicationContext, diagnosticLog);
     }
 
     public synchronized AdbTcpModeActivator getTcpModeActivator() {
