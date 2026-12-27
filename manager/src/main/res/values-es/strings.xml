@@ -16,10 +16,13 @@
     <string name="home_wireless_adb_title">Iniciar vía Depuración inalámbrica</string>
     <string name="home_wireless_adb_view_guide_button">Guía paso-a-paso</string>
     <string name="dialog_adb_discovery">Buscando servicio de depuración inalámbrica</string>
-    <string name="adb_pairing">Emparejar</string>
+    <string name="adb_pairing">Vinculando</string>
+    <string name="adb_paired">Vinculado</string>
+    <string name="adb_unpair">Desvincular</string>
     <string name="home_root_title">Iniciar (dispositivo rooteado)</string>
     <string name="home_root_description_sui">Si esta usando Magisk, puedes probar %1$s. Para usuarios de root, esto eventualmente reemplazará Shizuku. Nota, aplicaciones existentes necesitan cambiar un poco para usar %2$s.</string>
     <string name="home_root_button_start">Iniciar</string>
+    <string name="home_wireless_adb_button_stop">Detener</string>
     <string name="home_root_button_restart">Reiniciar</string>
     <string name="home_app_management_title">Gestión de aplicaciones</string>
     <string name="home_app_management_view_authorized_apps">Toque para administrar aplicaciones autorizadas</string>
@@ -134,4 +137,40 @@
     </plurals>
     <string name="dialog_adb_invalid_port">Puerto es un número del 1 al 65535.</string>
     <string name="dialog_adb_port">Puerto</string>
+
+    <string name="experimental_network_start_menu">Iniciar por red local (experimental)</string>
+    <string name="experimental_network_start_title">Inicio experimental por red</string>
+    <string name="experimental_network_start_progress">Buscando y conectando con la depuración inalámbrica…</string>
+    <string name="experimental_network_start_started">Shizuku se inició correctamente.</string>
+    <string name="experimental_network_start_already_running">Shizuku ya está activo.</string>
+    <string name="experimental_network_start_retryable_error">Error temporal (%1$s): %2$s</string>
+    <string name="experimental_network_start_permanent_error">No se puede iniciar (%1$s): %2$s</string>
+    <string name="experimental_network_start_cancelled">La operación de inicio fue cancelada.</string>
+    <string name="experimental_network_start_unexpected_error">Error inesperado: %1$s</string>
+    <string name="home_stop_title">Shizuku está en ejecución</string>
+    <string name="home_stop_description">El servicio Shizuku está activo. Puedes detenerlo aquí.</string>
+    <string name="home_stop_button">Detener Shizuku</string>
+
+    <string name="adb_pair">Vincular</string>
+    <string name="dialog_adb_pairing_failed">No se pudo completar el emparejamiento. Comprueba el código e inténtalo de nuevo.</string>
+    <string name="adb_pairing_accessibility_label">Captura del código de emparejamiento ADB</string>
+    <string name="adb_pairing_accessibility_description">Lee el código temporal de emparejamiento de depuración inalámbrica cuando se muestra el diálogo del sistema.</string>
+
+    <string name="settings_watchdog">Watchdog (vigilar servidor)</string>
+    <string name="settings_watchdog_summary">Vigila caídas inesperadas e intenta recuperar el servicio. Nunca reinicia si pulsaste Detener.</string>
+    <string name="settings_diagnostics_category">Diagnóstico y energía</string>
+    <string name="settings_battery_optimization">Optimización de batería</string>
+    <string name="settings_battery_optimization_unrestricted">Sin restricciones (recomendado para estabilidad)</string>
+    <string name="settings_battery_optimization_restricted">Optimizada — el sistema puede cerrar Shizuku en segundo plano. Toca para ajustar.</string>
+    <string name="settings_diagnostics_summary">Ver estado en vivo, accesibilidad y registros internos</string>
+    <string name="diagnostics_menu">Diagnóstico y registros</string>
+    <string name="diagnostics_title">Diagnóstico y registros</string>
+    <string name="diagnostics_summary_title">Estado en vivo</string>
+    <string name="diagnostics_logs_title">Eventos registrados</string>
+    <string name="diagnostics_refresh">Actualizar</string>
+    <string name="diagnostics_copy">Copiar</string>
+    <string name="diagnostics_clear">Limpiar</string>
+    <string name="diagnostics_copied">Diagnóstico copiado al portapapeles</string>
+    <string name="diagnostics_cleared">Registros limpiados</string>
+    <string name="diagnostics_logs_empty">Aún no hay eventos registrados.</string>
 </resources>

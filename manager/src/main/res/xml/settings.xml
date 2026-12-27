@@ -6,9 +6,31 @@
         android:title="@string/settings_startup">
 
         <rikka.material.preference.MaterialSwitchPreference
-            android:key="start_on_boot"
+            android:key="autostart_enabled"
+            android:persistent="false"
             android:summary="@string/settings_start_on_boot_summary"
             android:title="@string/settings_start_on_boot" />
+
+        <rikka.material.preference.MaterialSwitchPreference
+            android:key="watchdog_enabled"
+            android:persistent="false"
+            android:summary="@string/settings_watchdog_summary"
+            android:title="@string/settings_watchdog" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:key="diagnostics"
+        android:title="@string/settings_diagnostics_category">
+
+        <Preference
+            android:key="battery_optimization"
+            android:title="@string/settings_battery_optimization" />
+
+        <Preference
+            android:key="open_diagnostics"
+            android:summary="@string/settings_diagnostics_summary"
+            android:title="@string/diagnostics_title" />
 
     </PreferenceCategory>
 

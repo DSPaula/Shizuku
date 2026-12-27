@@ -1,0 +1,9 @@
+plugins {
+    id 'java-library'
+}
+
+apply from: rootProject.file('ext/ext-common.gradle')
+
+dependencies {
+    extAddTestDependency(project, extLibs.junit)
+}

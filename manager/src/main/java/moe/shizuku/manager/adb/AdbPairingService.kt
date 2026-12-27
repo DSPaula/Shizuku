@@ -6,14 +6,22 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import androidx.lifecycle.Observer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
-import moe.shizuku.manager.ShizukuSettings
 import rikka.core.ktx.unsafeLazy
 import java.net.ConnectException
 
@@ -34,7 +42,8 @@ class AdbPairingService : Service() {
         private const val stopAction = "stop"
         private const val replyAction = "reply"
         private const val remoteInputResultKey = "paring_code"
-        private const val portKey = "paring_code"
+        private const val portKey = "pairing_port"
+        private const val mdnsGraceForDialogPortMs = 600L
 
         fun startIntent(context: Context): Intent {
             return Intent(context, AdbPairingService::class.java).setAction(startAction)
@@ -49,17 +58,42 @@ class AdbPairingService : Service() {
         }
     }
 
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Volatile
+    private var pairingJob: Job? = null
+
+    @Volatile
+    private var activeClient: AdbPairingClient? = null
+
     private var adbMdns: AdbMdns? = null
 
+    private var latestMdnsPort: Int = -1
+    private var pendingAutoCode: String? = null
+    private var pendingDialogPort: Int? = null
+    private var lastAutoAttemptKey: String? = null
+    private var lastPairingWasAuto: Boolean = false
+
+    private val dialogPortFallbackRunnable = Runnable {
+        val code = pendingAutoCode ?: return@Runnable
+        val dialogPort = pendingDialogPort ?: return@Runnable
+        if (started && latestMdnsPort <= 0 && dialogPort > 0 && pairingJob?.isActive != true) {
+            Log.i(tag, "Using pairing port captured from dialog fallback: $dialogPort")
+            submitAutomaticPairing(code, dialogPort)
+        }
+    }
+
+    private val autoCodeListener = AutomaticPairingCode.Listener { code, port ->
+        mainHandler.post {
+            onAutoCodeCaptured(code, port)
+        }
+    }
+
     private val observer = Observer<Int> { port ->
-        Log.i(tag, "Pairing service port: $port")
-        if (port <= 0) return@Observer
-
-        // Since the service could be killed before user finishing input,
-        // we need to put the port into Intent
-        val notification = createInputNotification(port)
-
-        getSystemService(NotificationManager::class.java).notify(notificationId, notification)
+        mainHandler.post {
+            onMdnsPortUpdated(port)
+        }
     }
 
     private var started = false
@@ -85,6 +119,7 @@ class AdbPairingService : Service() {
                 onStart()
             }
             replyAction -> {
+                lastPairingWasAuto = false
                 val code = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(remoteInputResultKey) ?: ""
                 val port = intent.getIntExtra(portKey, -1)
                 if (port != -1) {
@@ -118,21 +153,111 @@ class AdbPairingService : Service() {
         return START_REDELIVER_INTENT
     }
 
+    override fun onTimeout(startId: Int) {
+        stopAfterForegroundServiceTimeout(startId, "shortService")
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopAfterForegroundServiceTimeout(startId, "foreground service type=$fgsType")
+    }
+
+    private fun stopAfterForegroundServiceTimeout(startId: Int, reason: String) {
+        Log.w(tag, "Foreground service timeout reached ($reason); stopping pairing.")
+
+        try {
+            stopSearch()
+        } catch (e: Throwable) {
+            Log.w(tag, "Unable to stop mDNS discovery during timeout.", e)
+        }
+
+        activeClient?.close()
+        pairingJob?.cancel()
+
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
+    }
+
     private fun startSearch() {
         if (started) return
         started = true
+        latestMdnsPort = -1
+        pendingAutoCode = null
+        pendingDialogPort = null
+        lastAutoAttemptKey = null
+        lastPairingWasAuto = false
+        AutomaticPairingCode.registerListener(autoCodeListener)
         adbMdns = AdbMdns(this, AdbMdns.TLS_PAIRING, observer).apply { start() }
     }
 
     private fun stopSearch() {
         if (!started) return
         started = false
+        mainHandler.removeCallbacks(dialogPortFallbackRunnable)
+        AutomaticPairingCode.unregisterListener(autoCodeListener)
+        pendingAutoCode = null
+        pendingDialogPort = null
         adbMdns?.stop()
     }
 
+    private fun onMdnsPortUpdated(port: Int) {
+        Log.i(tag, "Pairing service port: $port")
+        latestMdnsPort = port
+        if (port <= 0) return
+
+        mainHandler.removeCallbacks(dialogPortFallbackRunnable)
+
+        val pendingCode = pendingAutoCode
+        if (started && pendingCode != null && pairingJob?.isActive != true) {
+            submitAutomaticPairing(pendingCode, port)
+            return
+        }
+
+        val notification = createInputNotification(port)
+        getSystemService(NotificationManager::class.java).notify(notificationId, notification)
+    }
+
+    private fun onAutoCodeCaptured(code: String, dialogPort: Int?) {
+        if (!started || pairingJob?.isActive == true) return
+
+        pendingAutoCode = code
+        if (dialogPort != null && dialogPort > 0) {
+            pendingDialogPort = dialogPort
+        }
+
+        if (latestMdnsPort > 0) {
+            submitAutomaticPairing(code, latestMdnsPort)
+            return
+        }
+
+        val effectiveDialogPort = pendingDialogPort
+        if (effectiveDialogPort != null && effectiveDialogPort > 0) {
+            mainHandler.removeCallbacks(dialogPortFallbackRunnable)
+            mainHandler.postDelayed(dialogPortFallbackRunnable, mdnsGraceForDialogPortMs)
+        }
+    }
+
+    private fun submitAutomaticPairing(code: String, port: Int) {
+        val attemptKey = "$code:$port"
+        if (attemptKey == lastAutoAttemptKey) return
+
+        lastAutoAttemptKey = attemptKey
+        lastPairingWasAuto = true
+        pendingAutoCode = null
+        pendingDialogPort = null
+        mainHandler.removeCallbacks(dialogPortFallbackRunnable)
+
+        Log.i(tag, "Submitting automatically captured pairing code on port $port")
+        val notification = onInput(code, port)
+        getSystemService(NotificationManager::class.java).notify(notificationId, notification)
+    }
+
     override fun onDestroy() {
-        super.onDestroy()
+        mainHandler.removeCallbacksAndMessages(null)
+        activeClient?.close()
+        pairingJob?.cancel()
+        serviceScope.cancel()
         stopSearch()
+        super.onDestroy()
     }
 
     private fun onStart(): Notification {
@@ -141,22 +266,40 @@ class AdbPairingService : Service() {
     }
 
     private fun onInput(code: String, port: Int): Notification {
-        GlobalScope.launch(Dispatchers.IO) {
-            val host = "127.0.0.1"
+        if (pairingJob?.isActive == true) {
+            Log.w(tag, "Ignoring duplicate pairing request.")
+            return workingNotification
+        }
 
-            val key = try {
-                AdbKey(PreferenceAdbKeyStore(ShizukuSettings.getPreferences()), "shizuku")
+        pairingJob = serviceScope.launch {
+            var client: AdbPairingClient? = null
+            try {
+                val key = ManagerAdbIdentity.key
+                currentCoroutineContext().ensureActive()
+
+                val pairingClient = AdbPairingClient("127.0.0.1", port, code, key)
+                client = pairingClient
+                activeClient = pairingClient
+
+                val success = pairingClient.use {
+                    currentCoroutineContext().ensureActive()
+                    it.start()
+                }
+
+                currentCoroutineContext().ensureActive()
+                withContext(Dispatchers.Main.immediate) {
+                    handleResult(success, null)
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
-                e.printStackTrace()
-                return@launch
-            }
-
-            AdbPairingClient(host, port, code, key).runCatching {
-                start()
-            }.onFailure {
-                handleResult(false, it)
-            }.onSuccess {
-                handleResult(it, null)
+                withContext(Dispatchers.Main.immediate) {
+                    handleResult(false, e)
+                }
+            } finally {
+                if (activeClient === client) {
+                    activeClient = null
+                }
             }
         }
 
@@ -171,27 +314,25 @@ class AdbPairingService : Service() {
 
         if (success) {
             Log.i(tag, "Pair succeed")
+            AdbPairingState.setPaired(true)
+            WirelessAdbUnpairAccessibilityService.cancelLinkSync(this)
 
             title = getString(R.string.notification_adb_pairing_succeed_title)
             text = getString(R.string.notification_adb_pairing_succeed_text)
 
             stopSearch()
+
+            if (lastPairingWasAuto) {
+                AdbPairingAccessibilityService.requestReturnToApp()
+            }
         } else {
             title = getString(R.string.notification_adb_pairing_failed_title)
 
             text = when (exception) {
-                is ConnectException -> {
-                    getString(R.string.cannot_connect_port)
-                }
-                is AdbInvalidPairingCodeException -> {
-                    getString(R.string.paring_code_is_wrong)
-                }
-                is AdbKeyException -> {
-                    getString(R.string.adb_error_key_store)
-                }
-                else -> {
-                    exception?.let { Log.getStackTraceString(it) }
-                }
+                is ConnectException -> getString(R.string.cannot_connect_port)
+                is AdbInvalidPairingCodeException -> getString(R.string.paring_code_is_wrong)
+                is AdbKeyException -> getString(R.string.adb_error_key_store)
+                else -> exception?.let { Log.getStackTraceString(it) }
             }
 
             if (exception != null) {
@@ -208,11 +349,6 @@ class AdbPairingService : Service() {
                 .setSmallIcon(R.drawable.ic_system_icon)
                 .setContentTitle(title)
                 .setContentText(text)
-                /*.apply {
-                    if (!success) {
-                        addAction(retryNotificationAction)
-                    }
-                }*/
                 .build()
         )
         stopSelf()
@@ -232,25 +368,6 @@ class AdbPairingService : Service() {
         Notification.Action.Builder(
             null,
             getString(R.string.notification_adb_pairing_stop_searching),
-            pendingIntent
-        )
-            .build()
-    }
-
-    private val retryNotificationAction by unsafeLazy {
-        val pendingIntent = PendingIntent.getService(
-            this,
-            retryRequestId,
-            startIntent(this),
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-                PendingIntent.FLAG_IMMUTABLE
-            else
-                0
-        )
-
-        Notification.Action.Builder(
-            null,
-            getString(R.string.notification_adb_pairing_retry),
             pendingIntent
         )
             .build()
@@ -282,7 +399,6 @@ class AdbPairingService : Service() {
     }
 
     private fun replyNotificationAction(port: Int): Notification.Action {
-        // Ensure pending intent is created
         val action = replyNotificationAction
 
         PendingIntent.getForegroundService(

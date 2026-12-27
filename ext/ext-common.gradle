@@ -1,0 +1,32 @@
+// Responsabilidad: convenciones y funciones auxiliares para módulos ext/.
+// No aplica plugins, declara dependencias ni configura Android.
+
+ext {
+    extGroupPrefix = "dev.dspaula.ext"
+    extModulePrefix = "ext-"
+    extSuggestedImplementationConfig = "implementation"
+    extSuggestedTestConfig = "testImplementation"
+}
+
+ext.extAddDependency = { Project p, String configuration, Object notation ->
+    if (p == null) {
+        throw new GradleException("extAddDependency: Project nulo")
+    }
+    if (!configuration?.trim()) {
+        throw new GradleException("extAddDependency: configuration vacío")
+    }
+    if (notation == null) {
+        throw new GradleException("extAddDependency: notation nulo")
+    }
+    if (p.configurations.findByName(configuration) == null) {
+        throw new GradleException(
+            "extAddDependency: la configuración '${configuration}' no existe en '${p.path}'. " +
+            "Comprueba que el plugin correspondiente esté aplicado."
+        )
+    }
+    p.dependencies.add(configuration, notation)
+}
+
+ext.extAddTestDependency = { Project p, Object notation ->
+    extAddDependency(p, extSuggestedTestConfig, notation)
+}

@@ -31,7 +31,9 @@
     <string name="dialog_adb_discovery_message_toggle_wireless_debugging">Please try to disable and enable \"Wireless debugging\" if it keeps searching.</string>
     <string name="dialog_adb_port">Port</string>
     <string name="dialog_adb_invalid_port">Port is an integer ranging from 1 to 65535.</string>
-    <string name="adb_pairing">Pairing</string>
+    <string name="adb_pairing">Linking</string>
+    <string name="adb_paired">Linked</string>
+    <string name="adb_unpair">Unlink</string>
     <string name="dialog_adb_pairing_title">Pair with device</string>
     <string name="dialog_adb_pairing_discovery">Searching for pairing service</string>
     <string name="dialog_adb_pairing_paring_code">Pairing code</string>
@@ -62,6 +64,7 @@
     <string name="home_root_description"><![CDATA[In addition, Shizuku can be started automatically on boot. If not, please check if your system or third-party tools have restricted Shizuku.<br>You can refer to %s.]]></string>
     <string name="home_root_description_sui"><![CDATA[If you are using Magisk, you can try %1$s. For root users, it will eventually replace Shizuku. Note, existing applications needs to change a little to use %2$s.]]></string>
     <string name="home_root_button_start">Start</string>
+    <string name="home_wireless_adb_button_stop">Stop</string>
     <string name="home_root_button_restart">Restart</string>
 
     <!-- Home - Application management -->
@@ -166,4 +169,43 @@ With %1$s, in any terminal app, you can connect to and interact with the shell r
     <string name="dialog_requesting_legacy_message"><![CDATA[<b>%1$s</b> has modern Shizuku support, but it\'s requesting legacy Shizuku. This could because Shizuku is not running, please check in Shizuku app.<p>Legacy Shizuku has been deprecated since March 2019.]]></string>
     <string name="dialog_requesting_legacy_button_open_shizuku">Open Shizuku</string>
 
+
+    <string name="experimental_network_start_menu">Start via local network (experimental)</string>
+    <string name="experimental_network_start_title">Experimental network start</string>
+    <string name="experimental_network_start_progress">Discovering and connecting to wireless debugging…</string>
+    <string name="experimental_network_start_started">Shizuku started successfully.</string>
+    <string name="experimental_network_start_already_running">Shizuku is already running.</string>
+    <string name="experimental_network_start_retryable_error">Temporary error (%1$s): %2$s</string>
+    <string name="experimental_network_start_permanent_error">Cannot start (%1$s): %2$s</string>
+    <string name="experimental_network_start_cancelled">The start operation was cancelled.</string>
+    <string name="experimental_network_start_unexpected_error">Unexpected error: %1$s</string>
+    <string name="home_stop_title">Shizuku is running</string>
+    <string name="home_stop_description">The Shizuku service is active. You can stop it here.</string>
+    <string name="home_stop_button">Stop Shizuku</string>
+
+    <string name="adb_pair">Link</string>
+    <string name="adb_pairing_accessibility_label">ADB pairing code capture</string>
+    <string name="wireless_adb_accessibility_label">Shizuku wireless debugging navigation</string>
+    <string name="wireless_adb_accessibility_description">Only observes Android Settings and opens the paired device named shizuku on the Wireless debugging screen. It never forgets or unpairs devices.</string>
+    <string name="wireless_adb_accessibility_enable_hint">Enable the Shizuku wireless debugging navigation service in Accessibility settings, return to Shizuku, and tap Unpair again.</string>
+    <string name="dialog_adb_pairing_failed">Pairing could not be completed. Check the pairing code and try again.</string>
+    <string name="adb_pairing_accessibility_description">Reads the temporary Wireless debugging pairing code when its system dialog is displayed.</string>
+
+    <string name="settings_watchdog">Watchdog (keep alive)</string>
+    <string name="settings_watchdog_summary">Explicitly monitors unexpected stops and attempts recovery. Never restarts if you tapped Stop.</string>
+    <string name="settings_diagnostics_category">Diagnostics &amp; power</string>
+    <string name="settings_battery_optimization">Battery optimization</string>
+    <string name="settings_battery_optimization_unrestricted">Unrestricted (recommended for background reliability)</string>
+    <string name="settings_battery_optimization_restricted">Optimized — the system may stop Shizuku in the background. Tap to adjust.</string>
+    <string name="settings_diagnostics_summary">View live server state, accessibility checks, and recorded logs</string>
+    <string name="diagnostics_menu">Diagnostics &amp; logs</string>
+    <string name="diagnostics_title">Diagnostics &amp; logs</string>
+    <string name="diagnostics_summary_title">Live status</string>
+    <string name="diagnostics_logs_title">Recorded events</string>
+    <string name="diagnostics_refresh">Refresh</string>
+    <string name="diagnostics_copy">Copy</string>
+    <string name="diagnostics_clear">Clear</string>
+    <string name="diagnostics_copied">Diagnostics copied to clipboard</string>
+    <string name="diagnostics_cleared">Diagnostic logs cleared</string>
+    <string name="diagnostics_logs_empty">No events recorded yet.</string>
 </resources>

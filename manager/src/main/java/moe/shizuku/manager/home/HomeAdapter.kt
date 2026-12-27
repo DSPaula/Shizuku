@@ -1,11 +1,13 @@
 package moe.shizuku.manager.home
 
 import android.os.Build
+import moe.shizuku.manager.adb.AdbPairingState
 import moe.shizuku.manager.management.AppsViewModel
 import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.UserHandleCompat
 import rikka.recyclerview.IdBasedRecyclerViewAdapter
 import rikka.recyclerview.IndexCreatorPool
+import rikka.lifecycle.Status
 import rikka.shizuku.Shizuku
 
 class HomeAdapter(private val homeModel: HomeViewModel, private val appsModel: AppsViewModel) :
@@ -33,13 +35,20 @@ class HomeAdapter(private val homeModel: HomeViewModel, private val appsModel: A
     }
 
     fun updateData() {
-        val status = homeModel.serviceStatus.value?.data ?: return
+        val result = homeModel.serviceStatus.value
+        val status = if (result?.status == Status.SUCCESS) result.data else null
+
+        clear()
+        if (status == null) {
+            notifyDataSetChanged()
+            return
+        }
+
         val grantedCount = appsModel.grantedCount.value?.data ?: 0
         val adbPermission = status.permission
         val running = status.isRunning
         val isPrimaryUser = UserHandleCompat.myUserId() == 0
 
-        clear()
         addItem(ServerStatusViewHolder.CREATOR, status, ID_STATUS)
 
         if (adbPermission) {
@@ -52,23 +61,34 @@ class HomeAdapter(private val homeModel: HomeViewModel, private val appsModel: A
         }
 
         if (isPrimaryUser) {
-            val root = EnvironmentUtils.isRooted()
-            val rootRestart = running && status.uid == 0
+            val wirelessAdbAvailable =
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ||
+                    EnvironmentUtils.getAdbTcpPort() > 0
 
-            if (root) {
-                addItem(StartRootViewHolder.CREATOR, rootRestart, ID_START_ROOT)
+            // Keep this card visible while running so its main button can stop Shizuku.
+            if (running || wirelessAdbAvailable) {
+                addItem(
+                    StartWirelessAdbViewHolder.CREATOR,
+                    WirelessAdbUiState(running, AdbPairingState.isPaired()),
+                    ID_START_WADB
+                )
             }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R || EnvironmentUtils.getAdbTcpPort() > 0) {
-                addItem(StartWirelessAdbViewHolder.CREATOR, null, ID_START_WADB)
-            }
+            if (!running) {
+                val root = EnvironmentUtils.isRooted()
 
-            addItem(StartAdbViewHolder.CREATOR, null, ID_START_ADB)
+                if (root) {
+                    addItem(StartRootViewHolder.CREATOR, false, ID_START_ROOT)
+                }
 
-            if (!root) {
-                addItem(StartRootViewHolder.CREATOR, rootRestart, ID_START_ROOT)
+                addItem(StartAdbViewHolder.CREATOR, null, ID_START_ADB)
+
+                if (!root) {
+                    addItem(StartRootViewHolder.CREATOR, false, ID_START_ROOT)
+                }
             }
         }
+
         addItem(LearnMoreViewHolder.CREATOR, null, ID_LEARN_MORE)
         notifyDataSetChanged()
     }

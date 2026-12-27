@@ -48,7 +48,7 @@
     <com.google.android.material.button.MaterialButton
         android:id="@android:id/button2"
         style="@style/CardButton"
-        android:text="@string/adb_pairing"
+        android:text="@string/adb_pair"
         app:icon="@drawable/ic_baseline_link_24" />
 
     <com.google.android.material.button.MaterialButton

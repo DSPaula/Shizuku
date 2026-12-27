@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.util.Log
 import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AlertDialog
@@ -20,10 +21,15 @@ import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import androidx.lifecycle.viewModelScope
 import moe.shizuku.manager.R
+import moe.shizuku.manager.adb.AdbPairingState
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.adb.*
 import moe.shizuku.manager.databinding.AdbPairDialogBinding
@@ -137,6 +143,9 @@ class AdbPairDialogFragment : DialogFragment() {
                     is AdbInvalidPairingCodeException -> {
                         binding.pairingCode.error = context.getString(R.string.paring_code_is_wrong)
                     }
+                    is AdbPairingProtocolException -> {
+                        binding.pairingCode.error = context.getString(R.string.dialog_adb_pairing_failed)
+                    }
                     is AdbKeyException -> {
                         Toast.makeText(context, context.getString(R.string.adb_error_key_store), Toast.LENGTH_LONG)
                             .apply { setGravity(Gravity.CENTER, 0, 0) }.show()
@@ -169,37 +178,62 @@ private class ViewModel(context: Context) : androidx.lifecycle.ViewModel() {
         _port.postValue(it)
     }
 
+    @Volatile
+    private var activeClient: AdbPairingClient? = null
+
+    private var pairingJob: Job? = null
+
     init {
         adbMdns.start()
     }
 
     fun run(port: Int, password: String) {
-        GlobalScope.launch(Dispatchers.IO) {
-            val host = "127.0.0.1"
+        if (pairingJob?.isActive == true) return
 
-            val key = try {
-                AdbKey(PreferenceAdbKeyStore(ShizukuSettings.getPreferences()), "shizuku")
-            } catch (e: Throwable) {
-                e.printStackTrace()
-                _result.postValue(AdbKeyException(e))
-                return@launch
-            }
+        pairingJob = viewModelScope.launch(Dispatchers.IO) {
+            var client: AdbPairingClient? = null
+            try {
+                val key = try {
+                    moe.shizuku.manager.adb.ManagerAdbIdentity.key
+                } catch (e: Throwable) {
+                    throw AdbKeyException(e)
+                }
 
-            AdbPairingClient(host, port, password, key).runCatching {
-                start()
-            }.onFailure {
-                _result.postValue(it)
-                it.printStackTrace()
-            }.onSuccess {
-                if (it) {
+                currentCoroutineContext().ensureActive()
+
+                val pairingClient = AdbPairingClient("127.0.0.1", port, password, key)
+                client = pairingClient
+                activeClient = pairingClient
+
+                val success = pairingClient.use {
+                    currentCoroutineContext().ensureActive()
+                    it.start()
+                }
+
+                currentCoroutineContext().ensureActive()
+                if (success) {
+                    AdbPairingState.setPaired(true)
                     _result.postValue(null)
+                } else {
+                    _result.postValue(AdbPairingProtocolException())
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _result.postValue(e)
+                Log.w("AdbPairDialog", "Pairing failed.", e)
+            } finally {
+                if (activeClient === client) {
+                    activeClient = null
                 }
             }
         }
     }
 
     override fun onCleared() {
-        super.onCleared()
+        activeClient?.close()
+        pairingJob?.cancel()
         adbMdns.stop()
+        super.onCleared()
     }
 }

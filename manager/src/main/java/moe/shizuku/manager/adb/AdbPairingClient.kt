@@ -11,6 +11,7 @@ import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import javax.net.ssl.SSLSocket
+import java.util.concurrent.atomic.AtomicBoolean
 
 private const val TAG = "AdbPairClient"
 
@@ -37,7 +38,7 @@ private class PeerInfo(
 
     enum class Type(val value: Byte) {
         ADB_RSA_PUB_KEY(0.toByte()),
-        ADB_DEVICE_GUID(0.toByte()),
+        ADB_DEVICE_GUID(1.toByte()),
     }
 
     fun writeTo(buffer: ByteBuffer) {
@@ -46,7 +47,7 @@ private class PeerInfo(
             put(data)
         }
 
-        Log.d(TAG, "write PeerInfo ${toStringShort()}")
+        Log.d(TAG, "Peer info exchanged; payload omitted")
     }
 
     override fun toString(): String {
@@ -85,7 +86,7 @@ private class PairingPacketHeader(
             putInt(payload)
         }
 
-        Log.d(TAG, "write PairingPacketHeader ${toStringShort()}")
+        Log.d(TAG, "Peer info exchanged; payload omitted")
     }
 
     override fun toString(): String {
@@ -117,7 +118,7 @@ private class PairingPacketHeader(
             }
 
             val header = PairingPacketHeader(version, type, payload)
-            Log.d(TAG, "read PairingPacketHeader ${header.toStringShort()}")
+            Log.d(TAG, "Peer info exchanged; payload omitted")
             return header
         }
     }
@@ -128,7 +129,16 @@ private class PairingContext private constructor(private val nativePtr: Long) {
     val msg: ByteArray
 
     init {
-        msg = nativeMsg(nativePtr)
+        msg = try {
+            nativeMsg(nativePtr)
+        } catch (error: Throwable) {
+            try {
+                nativeDestroy(nativePtr)
+            } catch (cleanupError: Throwable) {
+                error.addSuppressed(cleanupError)
+            }
+            throw error
+        }
     }
 
     fun initCipher(theirMsg: ByteArray) = nativeInitCipher(nativePtr, theirMsg)
@@ -171,7 +181,18 @@ class AdbPairingClient(private val host: String, private val port: Int, private 
         Stopped
     }
 
-    private lateinit var socket: Socket
+    @Volatile private var socket: Socket? = null
+    @Volatile private var sslSocket: SSLSocket? = null
+    @Volatile private var closed = false
+
+    private val connectionTimeoutMs = 10_000
+    private val readTimeoutMs = 15_000
+    private val startGuard = AtomicBoolean(false)
+
+    private fun checkActive() {
+        check(!closed) { "Pairing operation was cancelled." }
+    }
+
     private lateinit var inputStream: DataInputStream
     private lateinit var outputStream: DataOutputStream
 
@@ -180,47 +201,78 @@ class AdbPairingClient(private val host: String, private val port: Int, private 
     private var state: State = State.Ready
 
     fun start(): Boolean {
-        setupTlsConnection()
-
-        state = State.ExchangingMsgs
-
-        if (!doExchangeMsgs()) {
-            state = State.Stopped
-            return false
+        check(startGuard.compareAndSet(false, true)) {
+            "Pairing operation has already been started."
         }
+        checkActive()
+        return try {
+            setupTlsConnection()
+            checkActive()
 
-        state = State.ExchangingPeerInfo
+            state = State.ExchangingMsgs
+            if (!doExchangeMsgs()) return false
 
-        if (!doExchangePeerInfo()) {
+            checkActive()
+            state = State.ExchangingPeerInfo
+            if (!doExchangePeerInfo()) return false
+
+            checkActive()
+            true
+        } finally {
             state = State.Stopped
-            return false
+            destroyPairingContext()
+            closeTransport()
         }
-
-        state = State.Stopped
-        return true
     }
 
     private fun setupTlsConnection() {
-        socket = Socket(host, port)
-        socket.tcpNoDelay = true
+        checkActive()
+        require(port in 1..65535) { "Invalid pairing port." }
+        require(pairCode.matches(Regex("\\d{6}"))) { "Pairing code must contain six digits." }
 
-        val sslContext = key.sslContext
-        val sslSocket = sslContext.socketFactory.createSocket(socket, host, port, true) as SSLSocket
-        sslSocket.startHandshake()
+        val tcp = Socket()
+        socket = tcp
+        checkActive()
+        tcp.tcpNoDelay = true
+        tcp.connect(java.net.InetSocketAddress(host, port), connectionTimeoutMs)
+        tcp.soTimeout = readTimeoutMs
+        checkActive()
+
+        val ssl = key.sslContext.socketFactory.createSocket(
+            tcp, host, port, true
+        ) as SSLSocket
+        sslSocket = ssl
+        checkActive()
+        ssl.soTimeout = readTimeoutMs
+        ssl.startHandshake()
+        checkActive()
+
         Log.d(TAG, "Handshake succeeded.")
+        inputStream = DataInputStream(ssl.inputStream)
+        outputStream = DataOutputStream(ssl.outputStream)
 
-        inputStream = DataInputStream(sslSocket.inputStream)
-        outputStream = DataOutputStream(sslSocket.outputStream)
+        val pairCodeBytes = pairCode.toByteArray(Charsets.UTF_8)
+        var keyMaterial: ByteArray? = null
+        try {
+            val exported = Conscrypt.exportKeyingMaterial(
+                ssl, kExportedKeyLabel, null, kExportedKeySize
+            )
+            keyMaterial = exported
 
-        val pairCodeBytes = pairCode.toByteArray()
-        val keyMaterial = Conscrypt.exportKeyingMaterial(sslSocket, kExportedKeyLabel, null, kExportedKeySize)
-        val passwordBytes = ByteArray(pairCode.length + keyMaterial.size)
-        pairCodeBytes.copyInto(passwordBytes)
-        keyMaterial.copyInto(passwordBytes, pairCodeBytes.size)
-
-        val pairingContext = PairingContext.create(passwordBytes)
-        checkNotNull(pairingContext) { "Unable to create PairingContext." }
-        this.pairingContext = pairingContext
+            val passwordBytes = ByteArray(pairCodeBytes.size + exported.size)
+            try {
+                pairCodeBytes.copyInto(passwordBytes)
+                exported.copyInto(passwordBytes, pairCodeBytes.size)
+                val context = PairingContext.create(passwordBytes)
+                checkNotNull(context) { "Unable to create PairingContext." }
+                pairingContext = context
+            } finally {
+                passwordBytes.fill(0)
+            }
+        } finally {
+            pairCodeBytes.fill(0)
+            keyMaterial?.fill(0)
+        }
     }
 
     private fun createHeader(type: PairingPacketHeader.Type, payloadSize: Int): PairingPacketHeader {
@@ -228,6 +280,7 @@ class AdbPairingClient(private val host: String, private val port: Int, private 
     }
 
     private fun readHeader(): PairingPacketHeader? {
+        checkActive()
         val bytes = ByteArray(kPairingPacketHeaderSize)
         inputStream.readFully(bytes)
         val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN)
@@ -235,6 +288,7 @@ class AdbPairingClient(private val host: String, private val port: Int, private 
     }
 
     private fun writeHeader(header: PairingPacketHeader, payload: ByteArray) {
+        checkActive()
         val buffer = ByteBuffer.allocate(kPairingPacketHeaderSize).order(ByteOrder.BIG_ENDIAN)
         header.writeTo(buffer)
 
@@ -281,26 +335,31 @@ class AdbPairingClient(private val host: String, private val port: Int, private 
             return false
         }
         val theirPeerInfo = PeerInfo.readFrom(ByteBuffer.wrap(decrypted))
-        Log.d(TAG, theirPeerInfo.toString())
+        if (theirPeerInfo.type != PeerInfo.Type.ADB_DEVICE_GUID.value) {
+            Log.e(TAG, "Unexpected PeerInfo type=${theirPeerInfo.type}")
+            return false
+        }
+        Log.d(TAG, "Peer info exchanged; payload omitted")
         return true
     }
 
     override fun close() {
-        try {
-            inputStream.close()
-        } catch (e: Throwable) {
-        }
-        try {
-            outputStream.close()
-        } catch (e: Throwable) {
-        }
-        try {
-            socket.close()
-        } catch (e: Exception) {
-        }
+        closed = true
+        closeTransport()
+    }
 
-        if (state != State.Ready) {
-            pairingContext.destroy()
+    private fun closeTransport() {
+        try { sslSocket?.close() } catch (_: Exception) { }
+        try { socket?.close() } catch (_: Exception) { }
+    }
+
+    private fun destroyPairingContext() {
+        if (::pairingContext.isInitialized) {
+            try {
+                pairingContext.destroy()
+            } catch (e: Exception) {
+                Log.w(TAG, "Unable to destroy pairing context cleanly.", e)
+            }
         }
     }
 

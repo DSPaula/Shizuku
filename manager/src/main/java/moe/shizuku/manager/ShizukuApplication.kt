@@ -1,4 +1,8 @@
 package moe.shizuku.manager
+import dev.dspaula.ext.app.ExtAppComposition
+import moe.shizuku.manager.adb.ManagerAdbIdentity
+import moe.shizuku.manager.adb.AndroidPairingCodeProvider
+import androidx.work.Configuration
 
 import android.app.Application
 import android.content.Context
@@ -12,7 +16,11 @@ import rikka.material.app.LocaleDelegate
 
 lateinit var application: ShizukuApplication
 
-class ShizukuApplication : Application() {
+class ShizukuApplication : Application(), Configuration.Provider {
+
+    override val workManagerConfiguration: Configuration
+        get() = ExtAppComposition.createWorkManagerConfiguration(this)
+
 
     companion object {
 
@@ -39,6 +47,10 @@ class ShizukuApplication : Application() {
         super.onCreate()
         application = this
         init(this)
+        ExtAppComposition.getInstance(this).initialize(
+            ManagerAdbIdentity.key,
+            AndroidPairingCodeProvider(ManagerAdbIdentity.key)
+        )
     }
 
 }

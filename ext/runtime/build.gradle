@@ -1,0 +1,22 @@
+plugins {
+    id 'com.android.library'
+}
+
+apply from: rootProject.file('ext/ext-common.gradle')
+
+android {
+    namespace = 'dev.dspaula.ext.runtime'
+
+    buildFeatures {
+        buildConfig = false
+    }
+}
+
+dependencies {
+    extAddDependency(project, extSuggestedImplementationConfig, project(':ext:core'))
+    extAddDependency(project, extSuggestedImplementationConfig, project(':ext:network'))
+    extAddDependency(project, extSuggestedImplementationConfig, project(':api'))
+    extAddDependency(project, extSuggestedImplementationConfig, extLibs.annotation)
+    extAddTestDependency(project, extLibs.junit)
+    testImplementation 'org.robolectric:robolectric:4.15'
+}

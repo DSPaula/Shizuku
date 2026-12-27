@@ -73,7 +73,8 @@
     <string name="dialog_adb_pairing_paring_code">Código de pareamento</string>
     <string name="dialog_adb_pairing_discovery">Procurando o serviço de pareamento</string>
     <string name="dialog_adb_pairing_title">Parear com o dispositivo</string>
-    <string name="adb_pairing">Pareamento</string>
+    <string name="adb_pairing">Vinculando</string>
+    <string name="adb_unpair">Desvincular</string>
     <string name="dialog_adb_port">Porta</string>
     <string name="dialog_adb_invalid_port">A porta é um número inteiro que varia de 1 a 65535.</string>
     <string name="dialog_adb_discovery_message">Por favor, ative \"Depuração via Wireless\" ou \"Depuração via Wi-Fi\" nas \"Opções do Desenvolvedor\". A Depuração via Wireless é, automaticamente, desativada ao trocar de rede.
@@ -134,4 +135,28 @@
 \nNormalmente, essa limitação pode ser eliminada ajustando algumas opções nas “Opções do desenvolvedor”. Por favor, leia a ajuda para obter detalhes sobre como fazer isso.
 \n
 \nPode ser necessário reiniciar o Shizuku para que a operação tenha efeito.</string>
+
+    <string name="adb_pair">Vincular</string>
+    <string name="adb_paired">Vinculado</string>
+    <string name="dialog_adb_pairing_failed">Não foi possível concluir o pareamento. Verifique o código e tente novamente.</string>
+    <string name="adb_pairing_accessibility_label">Captura do código de pareamento ADB</string>
+    <string name="adb_pairing_accessibility_description">Lê o código temporário de pareamento da depuração sem fio quando a janela do sistema é exibida.</string>
+
+    <string name="settings_watchdog">Watchdog (manter ativo)</string>
+    <string name="settings_watchdog_summary">Monitora quedas inesperadas e tenta recuperar o serviço. Nunca reinicia se você tocou em Parar.</string>
+    <string name="settings_diagnostics_category">Diagnóstico e energia</string>
+    <string name="settings_battery_optimization">Otimização de bateria</string>
+    <string name="settings_battery_optimization_unrestricted">Sem restrições (recomendado para estabilidade)</string>
+    <string name="settings_battery_optimization_restricted">Otimizada — o sistema pode encerrar o Shizuku em segundo plano. Toque para ajustar.</string>
+    <string name="settings_diagnostics_summary">Ver status em tempo real, acessibilidade e logs internos</string>
+    <string name="diagnostics_menu">Diagnóstico e logs</string>
+    <string name="diagnostics_title">Diagnóstico e logs</string>
+    <string name="diagnostics_summary_title">Status ao vivo</string>
+    <string name="diagnostics_logs_title">Eventos registrados</string>
+    <string name="diagnostics_refresh">Atualizar</string>
+    <string name="diagnostics_copy">Copiar</string>
+    <string name="diagnostics_clear">Limpar</string>
+    <string name="diagnostics_copied">Diagnóstico copiado para a área de transferência</string>
+    <string name="diagnostics_cleared">Logs limpos</string>
+    <string name="diagnostics_logs_empty">Nenhum evento registrado ainda.</string>
 </resources>

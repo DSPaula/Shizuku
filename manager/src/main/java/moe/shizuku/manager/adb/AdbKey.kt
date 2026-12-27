@@ -14,11 +14,12 @@ import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo
 import org.bouncycastle.cert.X509v3CertificateBuilder
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
 import rikka.core.ktx.unsafeLazy
+import dev.dspaula.ext.runtime.start.adb.AdbTlsIdentity
+import dev.dspaula.ext.runtime.start.adb.SharedAdbIdentity
+import dev.dspaula.ext.runtime.start.adb.identity.AdbPublicKeyEncoder
 import java.io.ByteArrayInputStream
 import java.math.BigInteger
 import java.net.Socket
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.security.*
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
@@ -31,6 +32,7 @@ import java.util.*
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.X509ExtendedKeyManager
@@ -38,12 +40,16 @@ import javax.net.ssl.X509ExtendedTrustManager
 
 private const val TAG = "AdbKey"
 
-class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
+class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) : SharedAdbIdentity, AdbTlsIdentity {
 
     companion object {
 
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val ENCRYPTION_KEY_ALIAS = "_adbkey_encryption_key_"
+        private const val ENCRYPTION_MODE_KEY = "adbkey_encryption_mode"
+        private const val SOFTWARE_ENCRYPTION_KEY = "adbkey_software_key"
+        private const val MODE_KEYSTORE = "keystore"
+        private const val MODE_SOFTWARE = "software"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
         private const val IV_SIZE_IN_BYTES = 12
@@ -95,26 +101,115 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
         this.certificate = CertificateFactory.getInstance("X.509")
                 .generateCertificate(ByteArrayInputStream(x509Certificate.encoded)) as X509Certificate
 
-        Log.d(TAG, privateKey.toString())
     }
 
     val adbPublicKey: ByteArray by unsafeLazy {
-        publicKey.adbEncoded(name)
+        AdbPublicKeyEncoder.encode(publicKey, name)
     }
 
-    private fun getOrCreateEncryptionKey(): Key? {
+    private fun getOrCreateEncryptionKey(): Key {
+        val hasStoredIdentity = adbKeyStore.get() != null
+        val storedMode = adbKeyStore.getString(ENCRYPTION_MODE_KEY)
+
+        if (storedMode == MODE_KEYSTORE) {
+            return getAndroidKeystoreKey(createIfMissing = !hasStoredIdentity)
+        }
+        if (storedMode == MODE_SOFTWARE) {
+            return getSoftwareEncryptionKey(hasStoredIdentity)
+        }
+        if (storedMode != null) {
+            throw GeneralSecurityException("Unknown stored ADB encryption mode")
+        }
+
+        // Legacy Manager identities used this alias. Require the original
+        // key; never generate a replacement for existing ciphertext.
+        if (hasStoredIdentity) {
+            val key = getAndroidKeystoreKey(createIfMissing = false)
+            adbKeyStore.putString(ENCRYPTION_MODE_KEY, MODE_KEYSTORE)
+            return key
+        }
+
+        // Only a new identity may fall back to software encryption.
+        val key = try {
+            getAndroidKeystoreKey(createIfMissing = true)
+        } catch (exception: Exception) {
+            adbKeyStore.putString(ENCRYPTION_MODE_KEY, MODE_SOFTWARE)
+            return getSoftwareEncryptionKey(hasStoredIdentity = false)
+        }
+
+        // Do not turn a metadata persistence failure into a software fallback.
+        adbKeyStore.putString(ENCRYPTION_MODE_KEY, MODE_KEYSTORE)
+        return key
+    }
+
+    private fun getAndroidKeystoreKey(createIfMissing: Boolean): Key {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE)
         keyStore.load(null)
 
-        return keyStore.getKey(ENCRYPTION_KEY_ALIAS, null) ?: run {
-            val parameterSpec = KeyGenParameterSpec.Builder(ENCRYPTION_KEY_ALIAS, KeyProperties.PURPOSE_DECRYPT or KeyProperties.PURPOSE_ENCRYPT)
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .setKeySize(256)
-                    .build()
-            val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-            keyGenerator.init(parameterSpec)
-            keyGenerator.generateKey()
+        val existing = keyStore.getKey(ENCRYPTION_KEY_ALIAS, null)
+        if (existing != null) {
+            if (existing !is javax.crypto.SecretKey) {
+                throw GeneralSecurityException("ADB encryption alias is not an AES secret key")
+            }
+            return existing
+        }
+
+        if (!createIfMissing) {
+            throw GeneralSecurityException(
+                "Android Keystore ADB encryption key is missing; refusing to replace the stored identity"
+            )
+        }
+
+        val parameterSpec = KeyGenParameterSpec.Builder(
+            ENCRYPTION_KEY_ALIAS,
+            KeyProperties.PURPOSE_DECRYPT or KeyProperties.PURPOSE_ENCRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        val keyGenerator = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES,
+            ANDROID_KEYSTORE
+        )
+        keyGenerator.init(parameterSpec)
+        return keyGenerator.generateKey()
+    }
+
+    private fun getSoftwareEncryptionKey(hasStoredIdentity: Boolean): Key {
+        val encoded = adbKeyStore.getString(SOFTWARE_ENCRYPTION_KEY)
+        if (encoded != null) {
+            val bytes = try {
+                Base64.decode(encoded, Base64.NO_WRAP)
+            } catch (exception: IllegalArgumentException) {
+                throw GeneralSecurityException("Stored software ADB encryption key is invalid", exception)
+            }
+            if (bytes.size != 32) {
+                bytes.fill(0)
+                throw GeneralSecurityException("Stored software ADB encryption key has an invalid size")
+            }
+            return try {
+                SecretKeySpec(bytes, "AES")
+            } finally {
+                bytes.fill(0)
+            }
+        }
+
+        if (hasStoredIdentity) {
+            throw GeneralSecurityException(
+                "Software ADB encryption key is missing; refusing to replace the stored identity"
+            )
+        }
+
+        val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        try {
+            adbKeyStore.putString(
+                SOFTWARE_ENCRYPTION_KEY,
+                Base64.encodeToString(bytes, Base64.NO_WRAP)
+            )
+            return SecretKeySpec(bytes, "AES")
+        } finally {
+            bytes.fill(0)
         }
     }
 
@@ -148,29 +243,43 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
         val aad = ByteArray(16)
         "adbkey".toByteArray().copyInto(aad)
 
-        var ciphertext = adbKeyStore.get()
+        val ciphertext = adbKeyStore.get()
         if (ciphertext != null) {
+            val plaintext = decrypt(ciphertext, aad)
+                ?: throw GeneralSecurityException("Stored ADB identity ciphertext is invalid")
             try {
-                val plaintext = decrypt(ciphertext, aad)
-
                 val keyFactory = KeyFactory.getInstance("RSA")
-                privateKey = keyFactory.generatePrivate(PKCS8EncodedKeySpec(plaintext)) as RSAPrivateKey
-            } catch (e: Exception) {
+                return keyFactory.generatePrivate(
+                    PKCS8EncodedKeySpec(plaintext)
+                ) as RSAPrivateKey
+            } catch (exception: Exception) {
+                throw GeneralSecurityException(
+                    "Stored ADB identity cannot be recovered; refusing to replace it",
+                    exception
+                )
+            } finally {
+                plaintext.fill(0)
             }
         }
-        if (privateKey == null) {
-            val keyPairGenerator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA)
-            keyPairGenerator.initialize(RSAKeyGenParameterSpec(2048, RSAKeyGenParameterSpec.F4))
-            val keyPair = keyPairGenerator.generateKeyPair()
-            privateKey = keyPair.private as RSAPrivateKey
 
-            ciphertext = encrypt(privateKey.encoded, aad)
-            if (ciphertext != null) {
-                adbKeyStore.put(ciphertext)
-            }
+        val keyPairGenerator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA)
+        keyPairGenerator.initialize(RSAKeyGenParameterSpec(2048, RSAKeyGenParameterSpec.F4))
+        val generated = keyPairGenerator.generateKeyPair()
+        val createdPrivateKey = generated.private as RSAPrivateKey
+        val encodedPrivateKey = createdPrivateKey.encoded
+        try {
+            val encrypted = encrypt(encodedPrivateKey, aad)
+                ?: throw GeneralSecurityException("Unable to encrypt the new ADB identity")
+            adbKeyStore.put(encrypted)
+        } finally {
+            encodedPrivateKey.fill(0)
         }
-        return privateKey
+        return createdPrivateKey
     }
+
+    override fun signToken(token: ByteArray): ByteArray = sign(token)
+
+    override fun publicKeyForAuthentication(): ByteArray = adbPublicKey
 
     fun sign(data: ByteArray?): ByteArray {
         val cipher = Cipher.getInstance("RSA/ECB/NoPadding")
@@ -255,6 +364,9 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
         sslContext.init(arrayOf(keyManager), arrayOf(trustManager), SecureRandom())
         sslContext
     }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    override fun getTlsContext(): SSLContext = sslContext
 }
 
 interface AdbKeyStore {
@@ -262,6 +374,10 @@ interface AdbKeyStore {
     fun put(bytes: ByteArray)
 
     fun get(): ByteArray?
+
+    fun getString(key: String): String?
+
+    fun putString(key: String, value: String)
 }
 
 class PreferenceAdbKeyStore(private val preference: SharedPreferences) : AdbKeyStore {
@@ -269,63 +385,24 @@ class PreferenceAdbKeyStore(private val preference: SharedPreferences) : AdbKeyS
     private val preferenceKey = "adbkey"
 
     override fun put(bytes: ByteArray) {
-        preference.edit { putString(preferenceKey, String(Base64.encode(bytes, Base64.NO_WRAP))) }
+        val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+        if (!preference.edit().putString(preferenceKey, encoded).commit()) {
+            throw IllegalStateException("Unable to persist encrypted ADB identity")
+        }
     }
 
     override fun get(): ByteArray? {
         if (!preference.contains(preferenceKey)) return null
-        return Base64.decode(preference.getString(preferenceKey, null), Base64.NO_WRAP)
+        val encoded = preference.getString(preferenceKey, null)
+            ?: throw GeneralSecurityException("Stored ADB identity is invalid")
+        return Base64.decode(encoded, Base64.NO_WRAP)
     }
-}
 
-const val ANDROID_PUBKEY_MODULUS_SIZE = 2048 / 8
-const val ANDROID_PUBKEY_MODULUS_SIZE_WORDS = ANDROID_PUBKEY_MODULUS_SIZE / 4
-const val RSAPublicKey_Size = 524
+    override fun getString(key: String): String? = preference.getString(key, null)
 
-private fun BigInteger.toAdbEncoded(): IntArray {
-    // little-endian integer with padding zeros in the end
-
-    val endcoded = IntArray(ANDROID_PUBKEY_MODULUS_SIZE_WORDS)
-    val r32 = BigInteger.ZERO.setBit(32)
-
-    var tmp = this.add(BigInteger.ZERO)
-    for (i in 0 until ANDROID_PUBKEY_MODULUS_SIZE_WORDS) {
-        val out = tmp.divideAndRemainder(r32)
-        tmp = out[0]
-        endcoded[i] = out[1].toInt()
+    override fun putString(key: String, value: String) {
+        if (!preference.edit().putString(key, value).commit()) {
+            throw IllegalStateException("Unable to persist ADB identity metadata")
+        }
     }
-    return endcoded
-}
-
-private fun RSAPublicKey.adbEncoded(name: String): ByteArray {
-    // https://cs.android.com/android/platform/superproject/+/android-10.0.0_r30:system/core/libcrypto_utils/android_pubkey.c
-
-    /*
-    typedef struct RSAPublicKey {
-        uint32_t modulus_size_words; // ANDROID_PUBKEY_MODULUS_SIZE
-        uint32_t n0inv; // n0inv = -1 / N[0] mod 2^32
-        uint8_t modulus[ANDROID_PUBKEY_MODULUS_SIZE];
-        uint8_t rr[ANDROID_PUBKEY_MODULUS_SIZE]; // rr = (2^(rsa_size)) ^ 2 mod N
-        uint32_t exponent;
-    } RSAPublicKey;
-    */
-
-    val r32 = BigInteger.ZERO.setBit(32)
-    val n0inv = modulus.remainder(r32).modInverse(r32).negate()
-    val r = BigInteger.ZERO.setBit(ANDROID_PUBKEY_MODULUS_SIZE * 8)
-    val rr = r.modPow(BigInteger.valueOf(2), modulus)
-
-    val buffer = ByteBuffer.allocate(RSAPublicKey_Size).order(ByteOrder.LITTLE_ENDIAN)
-    buffer.putInt(ANDROID_PUBKEY_MODULUS_SIZE_WORDS)
-    buffer.putInt(n0inv.toInt())
-    modulus.toAdbEncoded().forEach { buffer.putInt(it) }
-    rr.toAdbEncoded().forEach { buffer.putInt(it) }
-    buffer.putInt(publicExponent.toInt())
-
-    val base64Bytes = Base64.encode(buffer.array(), Base64.NO_WRAP)
-    val nameBytes = " $name\u0000".toByteArray()
-    val bytes = ByteArray(base64Bytes.size + nameBytes.size)
-    base64Bytes.copyInto(bytes)
-    nameBytes.copyInto(bytes, base64Bytes.size)
-    return bytes
 }

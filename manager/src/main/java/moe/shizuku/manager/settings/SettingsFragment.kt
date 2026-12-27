@@ -1,9 +1,13 @@
 package moe.shizuku.manager.settings
 
-import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.os.UserManager
+import android.provider.Settings
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.LayoutInflater
@@ -12,21 +16,20 @@ import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.preference.*
 import androidx.recyclerview.widget.RecyclerView
+import dev.dspaula.ext.app.ExtAppComposition
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
-import moe.shizuku.manager.ShizukuSettings.KEEP_START_ON_BOOT
 import moe.shizuku.manager.app.ThemeHelper
 import moe.shizuku.manager.app.ThemeHelper.KEY_BLACK_NIGHT_THEME
 import moe.shizuku.manager.app.ThemeHelper.KEY_USE_SYSTEM_COLOR
-import moe.shizuku.manager.ktx.isComponentEnabled
-import moe.shizuku.manager.ktx.setComponentEnabled
+import moe.shizuku.manager.diagnostics.DiagnosticsActivity
 import moe.shizuku.manager.ktx.toHtml
-import moe.shizuku.manager.receiver.BootCompleteReceiver
 import moe.shizuku.manager.utils.CustomTabsHelper
 import rikka.core.util.ResourceUtils
 import rikka.material.app.LocaleDelegate
 import rikka.recyclerview.addEdgeSpacing
 import rikka.recyclerview.fixEdgeEffect
+import rikka.shizuku.Shizuku
 import rikka.shizuku.manager.ShizukuLocales
 import rikka.widget.borderview.BorderRecyclerView
 import java.util.*
@@ -39,6 +42,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private lateinit var nightModePreference: IntegerSimpleMenuPreference
     private lateinit var blackNightThemePreference: TwoStatePreference
     private lateinit var startOnBootPreference: TwoStatePreference
+    private lateinit var watchdogPreference: TwoStatePreference
+    private lateinit var batteryOptimizationPreference: Preference
+    private lateinit var openDiagnosticsPreference: Preference
     private lateinit var startupPreference: PreferenceCategory
     private lateinit var translationPreference: Preference
     private lateinit var translationContributorsPreference: Preference
@@ -55,22 +61,57 @@ class SettingsFragment : PreferenceFragmentCompat() {
         languagePreference = findPreference(KEY_LANGUAGE)!!
         nightModePreference = findPreference(KEY_NIGHT_MODE)!!
         blackNightThemePreference = findPreference(KEY_BLACK_NIGHT_THEME)!!
-        startOnBootPreference = findPreference(KEEP_START_ON_BOOT)!!
+        startOnBootPreference = findPreference("autostart_enabled")!!
+        watchdogPreference = findPreference("watchdog_enabled")!!
+        batteryOptimizationPreference = findPreference("battery_optimization")!!
+        openDiagnosticsPreference = findPreference("open_diagnostics")!!
         startupPreference = findPreference("startup")!!
         translationPreference = findPreference("translation")!!
         translationContributorsPreference = findPreference("translation_contributors")!!
         useSystemColorPreference = findPreference(KEY_USE_SYSTEM_COLOR)!!
 
-        val componentName = ComponentName(context.packageName, BootCompleteReceiver::class.java.name)
+        val composition = ExtAppComposition.getInstance(context)
+        val autostartController = composition.getAutostartController()
+        val watchdogController = composition.getWatchdogController()
+        val userManager = context.getSystemService(UserManager::class.java)
 
-        startOnBootPreference.isChecked = context.packageManager.isComponentEnabled(componentName)
+        startOnBootPreference.isChecked = autostartController.isAutostartEnabled()
         startOnBootPreference.onPreferenceChangeListener =
             Preference.OnPreferenceChangeListener { _: Preference?, newValue: Any ->
                 if (newValue is Boolean) {
-                    context.packageManager.setComponentEnabled(componentName, newValue)
-                    context.packageManager.isComponentEnabled(componentName) == newValue
+                    autostartController.setAutostartEnabled(newValue, userManager.isUserUnlocked)
+                    true
                 } else false
             }
+
+        watchdogPreference.isChecked = watchdogController.isWatchdogEnabled()
+        watchdogPreference.onPreferenceChangeListener =
+            Preference.OnPreferenceChangeListener { _: Preference?, newValue: Any ->
+                if (newValue is Boolean) {
+                    watchdogController.setWatchdogEnabled(newValue, Shizuku.pingBinder())
+                    true
+                } else false
+            }
+
+        updateBatteryOptimizationSummary()
+        batteryOptimizationPreference.setOnPreferenceClickListener {
+            val appDetailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+            }
+            val batterySettingsIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            runCatching {
+                startActivity(batterySettingsIntent)
+            }.recoverCatching {
+                startActivity(appDetailsIntent)
+            }
+            true
+        }
+
+        openDiagnosticsPreference.setOnPreferenceClickListener {
+            startActivity(Intent(context, DiagnosticsActivity::class.java))
+            true
+        }
+
         languagePreference.onPreferenceChangeListener =
             Preference.OnPreferenceChangeListener { _: Preference?, newValue: Any ->
                 if (newValue is String) {
@@ -138,6 +179,24 @@ class SettingsFragment : PreferenceFragmentCompat() {
         } else {
             translationContributorsPreference.isVisible = false
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateBatteryOptimizationSummary()
+    }
+
+    private fun updateBatteryOptimizationSummary() {
+        val context = context ?: return
+        val pm = context.getSystemService(PowerManager::class.java)
+        val unrestricted = pm?.isIgnoringBatteryOptimizations(context.packageName) == true
+        batteryOptimizationPreference.summary = getString(
+            if (unrestricted) {
+                R.string.settings_battery_optimization_unrestricted
+            } else {
+                R.string.settings_battery_optimization_restricted
+            }
+        )
     }
 
     override fun onCreateRecyclerView(

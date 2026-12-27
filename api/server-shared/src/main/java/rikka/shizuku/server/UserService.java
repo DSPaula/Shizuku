@@ -5,6 +5,7 @@ import android.app.Application;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.content.ContextHidden;
+import android.content.pm.ApplicationInfo;
 import android.ddm.DdmHandleAppName;
 import android.os.Build;
 import android.os.IBinder;
@@ -61,7 +62,34 @@ public class UserService {
             ActivityThread activityThread = ActivityThread.systemMain();
             Context systemContext = activityThread.getSystemContext();
 
-            DdmHandleAppName.setAppName(name != null ? name : pkg + ":user_service", userId);
+            String processName = name != null ? name : pkg + ":user_service";
+            DdmHandleAppName.setAppName(processName, userId);
+
+            // Ensure mBoundApplication is populated before LoadedApk.makeApplication()
+            // so MediaTek/HyperOS Application.getProcessName() checks do not throw NPE.
+            try {
+                Field mBoundApplicationField = activityThread.getClass().getDeclaredField("mBoundApplication");
+                mBoundApplicationField.setAccessible(true);
+                if (mBoundApplicationField.get(activityThread) == null) {
+                    Class<?> appBindDataClass = Class.forName("android.app.ActivityThread$AppBindData");
+                    Constructor<?> appBindDataCtor = appBindDataClass.getDeclaredConstructor();
+                    appBindDataCtor.setAccessible(true);
+                    Object appBindData = appBindDataCtor.newInstance();
+
+                    Field processNameField = appBindDataClass.getDeclaredField("processName");
+                    processNameField.setAccessible(true);
+                    processNameField.set(appBindData, processName);
+
+                    Field appInfoField = appBindDataClass.getDeclaredField("appInfo");
+                    appInfoField.setAccessible(true);
+                    ApplicationInfo appInfo = new ApplicationInfo();
+                    appInfo.packageName = pkg;
+                    appBindDataClass.getDeclaredField("appInfo").set(appBindData, appInfo);
+
+                    mBoundApplicationField.set(activityThread, appBindData);
+                }
+            } catch (Throwable ignored) {
+            }
 
             //noinspection InstantiationOfUtilityClass
             UserHandle userHandle = Refine.unsafeCast(

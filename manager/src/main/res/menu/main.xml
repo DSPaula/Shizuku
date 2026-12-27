@@ -8,13 +8,17 @@
         android:showAsAction="ifRoom"/>
 
     <item
-        android:id="@+id/action_stop"
-        android:title="@string/action_stop"
+        android:id="@+id/action_diagnostics"
+        android:title="@string/diagnostics_menu"
+        android:showAsAction="never"/>
+
+    <item
+        android:id="@+id/action_network_start"
+        android:title="@string/experimental_network_start_menu"
         android:showAsAction="never"/>
 
     <item
         android:id="@+id/action_about"
         android:title="@string/action_about"
         android:showAsAction="never"/>
-
 </menu>

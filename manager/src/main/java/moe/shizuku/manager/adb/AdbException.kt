@@ -13,4 +13,6 @@ open class AdbException : Exception {
 
 class AdbInvalidPairingCodeException : AdbException()
 
+class AdbPairingProtocolException : AdbException()
+
 class AdbKeyException(cause: Throwable) : AdbException(cause)
