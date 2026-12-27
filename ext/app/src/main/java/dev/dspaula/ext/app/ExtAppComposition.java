@@ -24,7 +24,10 @@ import dev.dspaula.ext.runtime.ShizukuRuntime;
 import dev.dspaula.ext.runtime.ShizukuRuntimeFactory;
 import dev.dspaula.ext.runtime.shizuku.ShizukuClient;
 import dev.dspaula.ext.runtime.shizuku.ShizukuState;
+import dev.dspaula.ext.features.network.NetworkPreferences;
+import dev.dspaula.ext.features.network.SharedPreferencesNetworkPreferences;
 import dev.dspaula.ext.runtime.start.ShizukuStartOperation;
+import dev.dspaula.ext.runtime.start.adb.AdbTcpModeActivator;
 import dev.dspaula.ext.runtime.start.adb.PairingCodeProvider;
 import dev.dspaula.ext.runtime.start.adb.SharedAdbIdentity;
 
@@ -40,6 +43,7 @@ public final class ExtAppComposition {
     private final DiagnosticLog diagnosticLog;
     private final SharedPreferencesAutostartPreferences autostartPreferences;
     private final SharedPreferencesWatchdogPreferences watchdogPreferences;
+    private final SharedPreferencesNetworkPreferences networkPreferences;
     private final AutostartOperationProvider operationProvider;
     private final AutostartWorkerFactory workerFactory;
 
@@ -48,6 +52,7 @@ public final class ExtAppComposition {
     private PairingCodeProvider pairingCodeProvider;
     private AutostartController autostartController;
     private WatchdogController watchdogController;
+    private AdbTcpModeActivator tcpModeActivator;
     private ShizukuClient.Listener binderListener;
 
     private ExtAppComposition(Context context) {
@@ -67,6 +72,12 @@ public final class ExtAppComposition {
                 Context.MODE_PRIVATE
         );
         watchdogPreferences = new SharedPreferencesWatchdogPreferences(watchdogPrefs);
+
+        SharedPreferences networkPrefs = applicationContext.getSharedPreferences(
+                SharedPreferencesNetworkPreferences.PREFERENCES_NAME,
+                Context.MODE_PRIVATE
+        );
+        networkPreferences = new SharedPreferencesNetworkPreferences(networkPrefs);
 
         operationProvider = new AutostartOperationProvider() {
             @Override
@@ -222,6 +233,29 @@ public final class ExtAppComposition {
         return diagnosticLog;
     }
 
+    public NetworkPreferences getNetworkPreferences() {
+        return networkPreferences;
+    }
+
+    public synchronized AdbTcpModeActivator getTcpModeActivator() {
+        if (adbIdentity == null) {
+            throw new IllegalStateException(
+                    "ExtAppComposition.initialize() has not been called"
+            );
+        }
+        if (tcpModeActivator == null) {
+            tcpModeActivator = ShizukuRuntimeFactory.createTcpModeActivator(
+                    applicationContext,
+                    TCP_HOST,
+                    adbIdentity,
+                    pairingCodeProvider,
+                    networkPreferences,
+                    diagnosticLog
+            );
+        }
+        return tcpModeActivator;
+    }
+
     public synchronized boolean isManualStopActive() {
         return autostartPreferences.getManualStopAtMillis() > 0L;
     }
@@ -239,7 +273,8 @@ public final class ExtAppComposition {
                     applicationContext,
                     TCP_HOST,
                     adbIdentity,
-                    pairingCodeProvider
+                    pairingCodeProvider,
+                    networkPreferences
             );
         }
         return runtime;

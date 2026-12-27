@@ -5,11 +5,10 @@ import android.util.Log
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dev.dspaula.ext.app.ExtAppComposition
 import moe.shizuku.manager.R
-import moe.shizuku.manager.adb.AdbPairingState
 import rikka.shizuku.Shizuku
 
 /**
- * Shared manual-stop flow for the home card and the options menu.
+ * Shared manual-stop flow for the home card, options menu, and Quick Settings tile.
  */
 object ShizukuStopAction {
 
@@ -21,28 +20,32 @@ object ShizukuStopAction {
         MaterialAlertDialogBuilder(context)
             .setMessage(R.string.dialog_stop_message)
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                stop(context)
+                stopNow(context, TAG)
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
-    private fun stop(context: Context) {
-        val composition = ExtAppComposition.getInstance(context)
+    fun stopNow(context: Context, sourceTag: String = TAG): Boolean {
+        if (!Shizuku.pingBinder()) return false
+
+        val appContext = context.applicationContext ?: context
+        val composition = ExtAppComposition.getInstance(appContext)
         val controller = composition.getAutostartController()
         val diagnosticLog = composition.getDiagnosticLog()
 
         try {
             // Persist suppression before asking the running server to exit.
             controller.onManualStop(System.currentTimeMillis())
-            diagnosticLog.log(TAG, "Manual stop requested by user.")
+            diagnosticLog.log(sourceTag, "Manual stop requested by user.")
         } catch (e: Throwable) {
             Log.e(TAG, "Could not record the manual-stop request", e)
-            return
+            return false
         }
 
         try {
             Shizuku.exit()
+            return true
         } catch (e: Throwable) {
             // Roll back only the manual-stop marker after a synchronous failure.
             try {
@@ -50,10 +53,12 @@ object ShizukuStopAction {
             } catch (rollbackError: Throwable) {
                 e.addSuppressed(rollbackError)
             }
-            diagnosticLog.log(TAG, "Shizuku exit request failed: ${e.message ?: e.javaClass.simpleName}")
+            diagnosticLog.log(
+                sourceTag,
+                "Shizuku exit request failed: ${e.message ?: e.javaClass.simpleName}"
+            )
             Log.e(TAG, "Shizuku exit request failed", e)
-            return
+            return false
         }
-
     }
 }

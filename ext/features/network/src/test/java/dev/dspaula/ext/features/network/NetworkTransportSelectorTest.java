@@ -323,4 +323,20 @@ public class NetworkTransportSelectorTest {
             return endpoints;
         }
     }
+
+    @Test
+    public void tcpCandidateValidatesHostAndPort() {
+        NetworkTransportSelector.Candidate candidate =
+                NetworkTransportSelector.tcpCandidate(" 127.0.0.1 ", 5555);
+        assertEquals(NetworkTransportSelector.Transport.TCP_CLASSIC, candidate.getTransport());
+        assertEquals("127.0.0.1", candidate.getHost());
+        assertEquals(5555, candidate.getPort());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> NetworkTransportSelector.tcpCandidate("   ", 5555));
+        assertThrows(IllegalArgumentException.class,
+                () -> NetworkTransportSelector.tcpCandidate("127.0.0.1", 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> NetworkTransportSelector.tcpCandidate("127.0.0.1", 65536));
+    }
 }

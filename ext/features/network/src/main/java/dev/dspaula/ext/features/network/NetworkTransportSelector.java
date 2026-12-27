@@ -179,4 +179,17 @@ public final class NetworkTransportSelector {
         return mdnsDiscovery.discoverPairingEndpoints(signal);
     }
 
+    @NonNull
+    public static Candidate tcpCandidate(@NonNull String host, int port) {
+        Objects.requireNonNull(host, "host");
+        String trimmedHost = host.trim();
+        if (trimmedHost.isEmpty()) {
+            throw new IllegalArgumentException("TCP host must not be empty");
+        }
+        if (port < 1 || port > 65535) {
+            throw new IllegalArgumentException("TCP port must be between 1 and 65535");
+        }
+        return new Candidate(Transport.TCP_CLASSIC, trimmedHost, port);
+    }
+
 }

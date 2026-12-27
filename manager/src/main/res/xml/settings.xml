@@ -19,6 +19,21 @@
 
     </PreferenceCategory>
 
+        <PreferenceCategory
+        android:key="network_tcp"
+        android:title="@string/settings_tcp_category">
+
+        <rikka.material.preference.MaterialSwitchPreference
+            android:key="tcp_mode_enabled"
+            android:persistent="false"
+            android:title="@string/settings_tcp_mode" />
+
+        <Preference
+            android:key="activate_tcp_port"
+            android:title="@string/settings_activate_tcp_port" />
+
+    </PreferenceCategory>
+
     <PreferenceCategory
         android:key="diagnostics"
         android:title="@string/settings_diagnostics_category">

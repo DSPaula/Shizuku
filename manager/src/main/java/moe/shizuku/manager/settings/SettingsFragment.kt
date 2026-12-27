@@ -4,19 +4,26 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.CancellationSignal
 import android.os.Bundle
 import android.os.PowerManager
 import android.os.UserManager
 import android.provider.Settings
+import android.text.InputType
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.preference.*
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dev.dspaula.ext.app.ExtAppComposition
+import moe.shizuku.manager.utils.EnvironmentUtils
+import java.util.concurrent.Executors
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.app.ThemeHelper
@@ -43,6 +50,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private lateinit var blackNightThemePreference: TwoStatePreference
     private lateinit var startOnBootPreference: TwoStatePreference
     private lateinit var watchdogPreference: TwoStatePreference
+    private lateinit var tcpModePreference: TwoStatePreference
+    private lateinit var activateTcpPortPreference: Preference
     private lateinit var batteryOptimizationPreference: Preference
     private lateinit var openDiagnosticsPreference: Preference
     private lateinit var startupPreference: PreferenceCategory
@@ -63,6 +72,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
         blackNightThemePreference = findPreference(KEY_BLACK_NIGHT_THEME)!!
         startOnBootPreference = findPreference("autostart_enabled")!!
         watchdogPreference = findPreference("watchdog_enabled")!!
+        tcpModePreference = findPreference("tcp_mode_enabled")!!
+        activateTcpPortPreference = findPreference("activate_tcp_port")!!
         batteryOptimizationPreference = findPreference("battery_optimization")!!
         openDiagnosticsPreference = findPreference("open_diagnostics")!!
         startupPreference = findPreference("startup")!!
@@ -73,6 +84,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val composition = ExtAppComposition.getInstance(context)
         val autostartController = composition.getAutostartController()
         val watchdogController = composition.getWatchdogController()
+        val networkPreferences = composition.getNetworkPreferences()
         val userManager = context.getSystemService(UserManager::class.java)
 
         startOnBootPreference.isChecked = autostartController.isAutostartEnabled()
@@ -104,6 +116,27 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }.recoverCatching {
                 startActivity(appDetailsIntent)
             }
+            true
+        }
+
+        tcpModePreference.isChecked = networkPreferences.isTcpModeEnabled()
+        tcpModePreference.onPreferenceChangeListener =
+            Preference.OnPreferenceChangeListener { _: Preference?, newValue: Any ->
+                if (newValue is Boolean) {
+                    networkPreferences.setTcpModeEnabled(newValue)
+                    composition.getDiagnosticLog().log(
+                        "TcpMode",
+                        if (newValue) "Classic TCP mode enabled by user." else "Classic TCP mode disabled by user."
+                    )
+                    tcpModePreference.isChecked = newValue
+                    updateTcpPreferencesSummary()
+                    true
+                } else false
+            }
+
+        updateTcpPreferencesSummary()
+        activateTcpPortPreference.setOnPreferenceClickListener {
+            showActivateTcpDialog()
             true
         }
 
@@ -184,6 +217,135 @@ class SettingsFragment : PreferenceFragmentCompat() {
     override fun onResume() {
         super.onResume()
         updateBatteryOptimizationSummary()
+        updateTcpPreferencesSummary()
+    }
+
+    private fun updateTcpPreferencesSummary() {
+        val context = context ?: return
+        val networkPreferences = ExtAppComposition.getInstance(context).getNetworkPreferences()
+        val enabled = networkPreferences.isTcpModeEnabled()
+        val savedPort = networkPreferences.getLastAuthenticatedTcpPort()
+        val systemPort = EnvironmentUtils.getAdbTcpPort()
+
+        tcpModePreference.isChecked = enabled
+        tcpModePreference.summary = when {
+            !enabled -> getString(R.string.settings_tcp_mode_summary_disabled)
+            savedPort > 0 -> getString(R.string.settings_tcp_mode_summary_enabled_port, savedPort)
+            else -> getString(R.string.settings_tcp_mode_summary_enabled_no_port)
+        }
+
+        activateTcpPortPreference.summary = if (savedPort > 0 || systemPort > 0) {
+            val sysLabel = if (systemPort > 0) systemPort.toString() else "-"
+            getString(R.string.settings_activate_tcp_port_summary_active, savedPort, sysLabel)
+        } else {
+            getString(R.string.settings_activate_tcp_port_summary_default)
+        }
+    }
+
+    private fun showActivateTcpDialog() {
+        val context = context ?: return
+        val composition = ExtAppComposition.getInstance(context)
+        val networkPreferences = composition.getNetworkPreferences()
+        val savedPort = networkPreferences.getLastAuthenticatedTcpPort()
+        val systemPort = EnvironmentUtils.getAdbTcpPort()
+        val defaultPort = when {
+            systemPort in 1..65535 -> systemPort
+            savedPort in 1..65535 -> savedPort
+            else -> 5555
+        }
+
+        val input = EditText(context).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            hint = getString(R.string.tcp_activate_dialog_port_hint)
+            setText(defaultPort.toString())
+            setSelection(text.length)
+        }
+        val horizontalPadding = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, 24f, resources.displayMetrics
+        ).toInt()
+        val container = FrameLayout(context).apply {
+            setPadding(horizontalPadding, 8, horizontalPadding, 0)
+            addView(input)
+        }
+
+        val builder = MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.tcp_activate_dialog_title)
+            .setMessage(R.string.tcp_activate_dialog_message)
+            .setView(container)
+            .setPositiveButton(R.string.tcp_activate_dialog_confirm) { _, _ ->
+                val port = input.text.toString().trim().toIntOrNull()
+                if (port == null || port !in 1..65535) {
+                    Toast.makeText(context, R.string.tcp_activate_invalid_port, Toast.LENGTH_SHORT).show()
+                } else {
+                    runTcpActivation(port)
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+
+        if (savedPort > 0 || networkPreferences.isTcpModeEnabled()) {
+            builder.setNeutralButton(R.string.tcp_activate_dialog_forget) { _, _ ->
+                networkPreferences.clearLastAuthenticatedTcpPort()
+                networkPreferences.setTcpModeEnabled(false)
+                composition.getDiagnosticLog().log("TcpMode", "Saved TCP port cleared by user.")
+                updateTcpPreferencesSummary()
+                Toast.makeText(context, R.string.tcp_activate_forgotten, Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        builder.show()
+    }
+
+    private fun runTcpActivation(port: Int) {
+        val context = context ?: return
+        val composition = ExtAppComposition.getInstance(context)
+        val signal = CancellationSignal()
+
+        val progressDialog = MaterialAlertDialogBuilder(context)
+            .setMessage(getString(R.string.tcp_activate_progress, port))
+            .setNegativeButton(android.R.string.cancel) { _, _ ->
+                signal.cancel()
+            }
+            .setOnCancelListener {
+                signal.cancel()
+            }
+            .show()
+
+        val executor = Executors.newSingleThreadExecutor()
+        executor.execute {
+            val result = composition.getTcpModeActivator().activate(port, signal)
+            executor.shutdown()
+            activity?.runOnUiThread {
+                if (!isAdded) return@runOnUiThread
+                if (progressDialog.isShowing) {
+                    progressDialog.dismiss()
+                }
+                updateTcpPreferencesSummary()
+                when {
+                    result.isCancelled -> Unit
+                    result.isSuccess -> {
+                        val msg = if (result.isAlreadyListening) {
+                            getString(R.string.tcp_activate_already_listening, result.port)
+                        } else {
+                            getString(R.string.tcp_activate_success, result.port)
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    }
+                    else -> {
+                        MaterialAlertDialogBuilder(context)
+                            .setTitle(R.string.tcp_activate_dialog_title)
+                            .setMessage(
+                                getString(
+                                    R.string.tcp_activate_failed,
+                                    result.errorCode ?: "ERROR",
+                                    result.message ?: ""
+                                )
+                            )
+                            .setPositiveButton(android.R.string.ok, null)
+                            .show()
+                    }
+                }
+            }
+        }
     }
 
     private fun updateBatteryOptimizationSummary() {

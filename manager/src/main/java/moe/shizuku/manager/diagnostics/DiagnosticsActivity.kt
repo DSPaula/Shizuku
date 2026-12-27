@@ -15,6 +15,7 @@ import moe.shizuku.manager.adb.AdbPairingAccessibilityService
 import moe.shizuku.manager.adb.AdbPairingState
 import moe.shizuku.manager.adb.WirelessAdbUnpairAccessibilityService
 import moe.shizuku.manager.app.AppBarActivity
+import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.databinding.ActivityDiagnosticsBinding
 import rikka.shizuku.Shizuku
 
@@ -69,6 +70,10 @@ class DiagnosticsActivity : AppBarActivity() {
         val autostart = composition.getAutostartController().isAutostartEnabled()
         val watchdog = composition.getWatchdogController().isWatchdogEnabled()
         val manualStop = composition.isManualStopActive()
+        val networkPrefs = composition.getNetworkPreferences()
+        val tcpEnabled = networkPrefs.isTcpModeEnabled()
+        val tcpAuthPort = networkPrefs.getLastAuthenticatedTcpPort()
+        val tcpSysPort = EnvironmentUtils.getAdbTcpPort()
         val batteryUnrestricted = getSystemService(PowerManager::class.java)
             ?.isIgnoringBatteryOptimizations(packageName) == true
 
@@ -101,6 +106,9 @@ class DiagnosticsActivity : AppBarActivity() {
             append(" | Watchdog: ").append(if (watchdog) "Enabled" else "Disabled")
             append('\n')
             append("Manual-stop lock: ").append(if (manualStop) "Active" else "Clear")
+            append('\n')
+            append("TCP mode: ").append(if (tcpEnabled) "Enabled" else "Disabled")
+            append(" (authPort=").append(tcpAuthPort).append(", sysPort=").append(tcpSysPort).append(')')
             append('\n')
             append("Battery optimization: ").append(if (batteryUnrestricted) "Unrestricted" else "Optimized (restricted)")
             append('\n')
