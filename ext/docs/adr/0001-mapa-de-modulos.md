@@ -4,6 +4,8 @@
 - Fecha: 2026-12-20
 - Ámbito: `ext/`
 
+> **Actualización (2026-12-27):** El mapa real implementado incluye `:ext:devhide` y `:ext:updater`, y compone `:ext:app` dentro de `:manager`. Véase [ADR 0007](0007-integracion-manager-devhide-updater-stealth.md).
+
 ## 1. Contexto
 
 El proyecto mantiene una copia experimental de Shizuku sobre la que se

@@ -82,3 +82,20 @@ Esta prueba confirma el funcionamiento de la integración entre el servidor Shiz
 **Resultado: SUCCESS — validación funcional confirmada con SD Maid SE en Android Emulator (Android 14, API 34).**
 
 La validación cubre el inicio del servidor, la conexión y autorización de una aplicación cliente y la ejecución de operaciones privilegiadas. No constituye una validación de todos los dispositivos, versiones de Android o aplicaciones compatibles.
+
+---
+
+## Validación en rama `ext-experimental` (2026-12-27)
+
+- **Dispositivo:** Android Emulator (`emulator-5554`, `sdk_gphone64_x86_64`).
+- **Versión:** `13.6.0.r1102.18db54dc` (`versionCode=1102`, `minSdk=24`, `targetSdk=36`).
+- **Artefactos verificados:**
+  - Debug APK: `shizuku-v13.6.0.r1102.18db54dc-debug.apk` (instalado y verificado en `emulator-5554`).
+  - Release APK (R8/ProGuard + 4 ABIs): `shizuku-v13.6.0.r1102.18db54dc-release.apk` (`2,8 MB`, compilado sin errores).
+- **Pruebas unitarias ejecutadas sin caché:**
+  - `./gradlew :ext:devhide:testDebugUnitTest :ext:updater:testDebugUnitTest :ext:autostart:testDebugUnitTest --rerun-tasks --console=plain` → `BUILD SUCCESSFUL` (95 tareas).
+  - Suite completa `:ext:core`, `:ext:network`, `:ext:runtime`, `:ext:autostart`, `:ext:updater`, `:ext:devhide`, `:ext:app` y `:manager:assembleDebug` → `BUILD SUCCESSFUL`.
+- **Verificación en emulador (`dumpsys package` + `logcat`):**
+  - Permisos concedidos confirmados: `WRITE_SECURE_SETTINGS` y `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.
+  - Alias de launcher registrados: `MainLauncherAlias` y `StealthLauncherAlias`.
+  - Sin excepciones fatales en `logcat`.

@@ -1,5 +1,24 @@
 # Shizuku
 
+
+## Fork extensions (`ext-experimental`)
+
+This fork adds modular extensions under `ext/` and Manager features while preserving upstream Shizuku compatibility (`moe.shizuku.privileged.api`):
+
+- **Autostart & Watchdog** (`:ext:autostart`), **Network / Classic TCP mode** (`:ext:network`), **Diagnostics & Quick Tile**.
+- **1-tap Unrestricted Battery Optimization** (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`).
+- **Direct Wireless ADB Link / Unlink / Instant Forget** independent of Shizuku Start/Stop.
+- **DevHide** (`:ext:devhide`): temporary per-app pause/restore of Developer options / ADB.
+- **Stealth Mode**: launcher icon disguise or hide via `<activity-alias>`.
+- **In-app Auto-updater** (`:ext:updater`): GitHub Releases with SHA-256 and signing-certificate verification.
+
+See:
+- [Features & status guide](docs/FEATURES_AND_STATUS.md)
+- [Emulator validation report](docs/ANDROID_EMULATOR_VALIDATION.md)
+- [Architecture Decision Records (`ext/docs/adr/`)](ext/docs/adr/0001-mapa-de-modulos.md)
+
+---
+
 ## Background
 
 When developing apps that requires root, the most common method is to run some commands in the su shell. For example, there is an app that uses the `pm enable/disable` command to enable/disable components.
