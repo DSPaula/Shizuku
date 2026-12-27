@@ -246,6 +246,6 @@ With %1$s, in any terminal app, you can connect to and interact with the shell r
     <string name="apps_filter_granted">Authorized only</string>
     <string name="apps_filter_denied">Not authorized</string>
     <string name="home_battery_optimization_title">Battery optimization is active</string>
-    <string name="home_battery_optimization_description">Android or the device manufacturer may kill Shizuku, Autostart, or Watchdog in the background. Set battery usage to Unrestricted for better reliability.</string>
-    <string name="home_battery_optimization_button">Adjust battery settings</string>
+    <string name="home_battery_optimization_description">Android or the manufacturer is restricting Shizuku in the background (which may stop Shizuku, Autostart, or Watchdog). Open Shizuku settings → App battery usage (or Battery) → select Unrestricted.</string>
+    <string name="home_battery_optimization_button">Open Shizuku app settings</string>
 </resources>

@@ -30,9 +30,9 @@ class BatteryOptimizationViewHolder(binding: HomeBatteryOptimizationBinding, roo
                 data = Uri.fromParts("package", ctx.packageName, null)
             }
             runCatching {
-                ctx.startActivity(batterySettingsIntent)
-            }.recoverCatching {
                 ctx.startActivity(appDetailsIntent)
+            }.recoverCatching {
+                ctx.startActivity(batterySettingsIntent)
             }
         }
     }

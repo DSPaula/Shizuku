@@ -197,6 +197,6 @@
     <string name="apps_filter_granted">Somente autorizados</string>
     <string name="apps_filter_denied">Não autorizados</string>
     <string name="home_battery_optimization_title">Otimização de bateria ativa</string>
-    <string name="home_battery_optimization_description">O sistema ou fabricante pode encerrar o Shizuku, o Autostart ou o Watchdog em segundo plano. Defina a bateria como Sem restrições para maior estabilidade.</string>
-    <string name="home_battery_optimization_button">Ajustar bateria</string>
+    <string name="home_battery_optimization_description">O sistema está restringindo o Shizuku em segundo plano (pode encerrar Shizuku, Autostart ou Watchdog). Abra os ajustes do Shizuku → Uso de bateria do app (ou Bateria) → selecione Sem restrições.</string>
+    <string name="home_battery_optimization_button">Abrir ajustes do Shizuku</string>
 </resources>

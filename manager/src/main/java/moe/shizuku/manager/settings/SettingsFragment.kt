@@ -112,9 +112,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
             val batterySettingsIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
             runCatching {
-                startActivity(batterySettingsIntent)
-            }.recoverCatching {
                 startActivity(appDetailsIntent)
+            }.recoverCatching {
+                startActivity(batterySettingsIntent)
             }
             true
         }
