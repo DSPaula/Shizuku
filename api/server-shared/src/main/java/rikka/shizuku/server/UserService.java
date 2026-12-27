@@ -84,11 +84,12 @@ public class UserService {
                     appInfoField.setAccessible(true);
                     ApplicationInfo appInfo = new ApplicationInfo();
                     appInfo.packageName = pkg;
-                    appBindDataClass.getDeclaredField("appInfo").set(appBindData, appInfo);
+                    appInfoField.set(appBindData, appInfo);
 
                     mBoundApplicationField.set(activityThread, appBindData);
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable tr) {
+                Log.w(TAG, "unable to initialize mBoundApplication", tr);
             }
 
             //noinspection InstantiationOfUtilityClass
