@@ -16,10 +16,6 @@ de las nuevas funcionalidades. Las extensiones no deben exigir cambios
 arquitectónicos en los módulos upstream ni convertirlos en dependientes
 de `ext/`.
 
-El repositorio thedjchi/Shizuku se utiliza exclusivamente como fuente
-de consulta. Sus decisiones arquitectónicas no constituyen la base del
-diseño de este proyecto.
-
 ## 2. Decisión
 
 Se establece `ext/` como espacio exclusivo de la arquitectura propia,
